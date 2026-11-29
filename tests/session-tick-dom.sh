@@ -4,7 +4,7 @@
 # in), and past the session limit it says the watchdog's 5 minutes, not "now",
 # then reads the machine once to show it stopped - once per deadline, not a poll.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"
