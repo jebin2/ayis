@@ -174,7 +174,16 @@ function renderMachineCard(card) {
   }
   const t = el('p', page ? 'font-headline-xl text-headline-xl mt-space-sm' : 'font-headline-lg text-headline-lg mt-space-xs', title); t.dataset.f = 'title';
   head.append(t);
-  if (sub) { const p = el('p', 'font-body-md text-body-md text-on-surface-variant mt-space-xs', sub); p.dataset.f = 'sub'; head.append(p); }
+  if (sub) {
+    const p = el('p', 'font-body-md text-body-md text-on-surface-variant mt-space-xs', sub); p.dataset.f = 'sub';
+    // A running machine's hours and rupees go on counting between reads, so
+    // the countdown's tick redraws them from the clock here too.
+    if (running && !credErr && !building && box.launched) {
+      p.dataset.up = box.launched;
+      p.dataset.rate = price != null ? String(price) : '';
+    }
+    head.append(p);
+  }
   top.append(head);
   if (!page && (running || building)) {
     // The words a machine of yours's tile uses.
@@ -221,13 +230,17 @@ function renderMachineCard(card) {
     };
     row.append(left, more);
     card.append(row);
-    tickSessions();
   }
+  tickSessions();
   return f;
 }
 
 // The watchdog warns this long before (limits.WarnMinutes).
 const SESSION_WARN_MIN = 30;
+// How often the cloud watchdog checks (its EventBridge schedule, rate(5 minutes)).
+const WATCHDOG_EVERY_MIN = 5;
+// Deadlines already re-read once after the watchdog's check was due.
+const sessionReread = new Set();
 // What a session and the month have cost, in the words a notification uses:
 // the session from its hours and the hourly price, the month from the budget
 // AWS keeps (updated a few times a day, so "about").
@@ -267,9 +280,22 @@ function tickSessions() {
         `To keep playing, press +1 hour. ${sessionCost(n)}`.trim());
     const at = new Date(ends).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     const span = left >= 60 ? `${Math.floor(left / 60)} h ${left % 60} min` : `${left} min`;
+    // The watchdog in the cloud does the switching off, on its next check:
+    // it runs every 5 minutes, so up to 5 minutes after the time shown. One
+    // read of the machine a little after that shows it stopped (or still up,
+    // if the limit was extended elsewhere) - once per deadline, not a poll.
     n.textContent = left > 0 ? `Session limit: switches off at ${at} · ${span} left`
-                             : `Session limit reached: switching off now`;
+                             : `Session limit reached: switching off within ${WATCHDOG_EVERY_MIN} minutes`;
+    if (left === 0 && Date.now() - ends > (WATCHDOG_EVERY_MIN + 2) * 60000 && !sessionReread.has(n.dataset.ends)) {
+      sessionReread.add(n.dataset.ends);
+      refresh(null, [[['status', '--json'], 'status']]);
+    }
     n.className = 'font-code-sm text-code-sm ' + (left <= SESSION_WARN_MIN ? 'text-error' : 'text-on-surface-variant');
+  }
+  for (const n of document.querySelectorAll('[data-up]')) {
+    const rate = parseFloat(n.dataset.rate);
+    const h = Math.max(0, (Date.now() - Date.parse(n.dataset.up)) / 3600000);
+    n.textContent = `Up ${uptime(n.dataset.up)} · ${rs(isFinite(rate) ? rate * h : null)} so far`;
   }
   tickSessionsSoon();
 }
@@ -277,7 +303,7 @@ function tickSessions() {
 // nothing of AWS - the minutes come from the clock here.
 let sessionTimer = null;
 function tickSessionsSoon() {
-  if (sessionTimer || !document.querySelector('[data-ends]')) return;
+  if (sessionTimer || !document.querySelector('[data-ends], [data-up]')) return;
   sessionTimer = setTimeout(() => { sessionTimer = null; tickSessions(); }, 15000);
 }
 
