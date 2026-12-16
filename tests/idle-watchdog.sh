@@ -12,7 +12,7 @@
 # Before shutdown there is no clock. The extra minutes cost a few rupees of spot
 # time against a re-download measured in hours.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 SRC=host/idle-watchdog.sh
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT

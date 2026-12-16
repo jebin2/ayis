@@ -7,7 +7,7 @@
 # laptop has no installer the app can use, or no way to become root, the
 # button says how to do it by hand instead - and runs nothing.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

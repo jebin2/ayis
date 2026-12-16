@@ -88,19 +88,19 @@ func (c *Checker) needToken() bool {
 // key works, so a build that cannot ask it does not start.
 func (c *Checker) authKeyPreflight(ctx context.Context, key string) bool {
 	r := c.TS(c.Env.Get("TAILSCALE_API_KEY")).Probe(ctx, key)
-	switch {
-	case r == "ok":
+	switch r {
+	case "ok":
 		c.Out.LogAs("ok", "the Tailscale auth key works")
 		return true
-	case r == "expired" || r == "gone":
+	case "expired", "gone":
 		c.Out.Die("the Tailscale auth key for the box has expired or been revoked, and could not be replaced.\n       Nothing was launched. Save a new one: Settings > Private network in the app,\n       or ayis creds tailscale authkey.")
-	case r == "unknown no-token":
+	case "unknown no-token":
 		c.needToken()
-	case r == "unknown refused":
+	case "unknown refused":
 		c.Out.Die("cannot check the Tailscale auth key: Tailscale refused the API token.\n       Nothing was launched. The token has probably been revoked or has expired -\n       make a new one at https://login.tailscale.com/admin/settings/keys and save\n       it in Settings > Private network (or ayis creds tailscale).")
-	case r == "unknown no-key":
+	case "unknown no-key":
 		c.Out.Die("no Tailscale auth key for the box. Nothing was launched.")
-	case r == "unknown unreadable":
+	case "unknown unreadable":
 		c.Out.Die("cannot check the Tailscale auth key: api.tailscale.com answered with something that is not Tailscale's.\n       Nothing was launched. A proxy or a sign-in page on this network may be in the way.")
 	default:
 		c.Out.Die(fmt.Sprintf("cannot check the Tailscale auth key: api.tailscale.com did not answer (%s).\n       Nothing was launched. Try again when it can be reached.", r[strings.LastIndex(r, " ")+1:]))

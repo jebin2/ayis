@@ -9,7 +9,7 @@
 # The mapping is keyed by the AWS error code, which is the stable part: the
 # prose around it is prose.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

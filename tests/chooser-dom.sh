@@ -17,7 +17,7 @@
 #     three settings at once. A table that quietly disagrees with .env would be
 #     worse than the dropdowns it replaced.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

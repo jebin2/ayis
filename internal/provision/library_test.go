@@ -258,8 +258,9 @@ func TestBudgetIsInRupeesAtTodaysRateAndAlertsEveryone(t *testing.T) {
 		t.Fatal(err)
 	}
 	bud := c.created.Budget
+	//nolint:staticcheck // matches guards.go CostTypes
 	if aws.ToString(bud.BudgetName) != "ayis-monthly" || aws.ToString(bud.BudgetLimit.Amount) != "53.19" || aws.ToBool(bud.CostTypes.IncludeCredit) || !aws.ToBool(bud.CostTypes.IncludeTax) {
-		t.Errorf("%+v %+v", bud, bud.CostTypes)
+		t.Errorf("%+v %+v", bud, bud.CostTypes) //nolint:staticcheck // matches guards.go CostTypes
 	}
 	n := c.created.NotificationsWithSubscribers
 	if len(n) != 2 || n[0].Notification.Threshold != 80 || string(n[0].Notification.NotificationType) != "ACTUAL" || n[1].Notification.Threshold != 100 || string(n[1].Notification.NotificationType) != "FORECASTED" || len(n[0].Subscribers) != 2 {

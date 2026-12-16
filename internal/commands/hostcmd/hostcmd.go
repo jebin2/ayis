@@ -116,7 +116,7 @@ func Run(ctx context.Context, d Deps, args []string, jsonFlag bool, out *output.
 		for _, a := range args {
 			jsonFlag = jsonFlag || a == "--json"
 		}
-		fmt.Fprint(out.Stdout, List(d.Store, jsonFlag || out.JSON))
+		_, _ = fmt.Fprint(out.Stdout, List(d.Store, jsonFlag || out.JSON))
 		return 0
 	case "add":
 		return d.Add(ctx, args, out)

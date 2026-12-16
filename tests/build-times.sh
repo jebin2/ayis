@@ -3,7 +3,7 @@
 # and waits for a busy lock instead of failing. (Where the time went is the
 # supervisor's: tests/supervisor.sh.)
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 pass=0; fail=0
 check()    { if [[ $2 == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1));
              else echo "  FAIL $1: got '$2' want '$3'"; fail=$((fail+1)); fi; }

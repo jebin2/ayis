@@ -189,7 +189,7 @@ func (b Block) Arm(ctx context.Context, p Principal, emails []string) error {
 		_, err = b.Budgets.CreateBudgetAction(ctx, &budgets.CreateBudgetActionInput{AccountId: aws.String(b.Account), BudgetName: aws.String(BudgetName(b.Host)),
 			ActionType: budgetstypes.ActionTypeIam, ActionThreshold: threshold, ApprovalModel: budgetstypes.ApprovalModelAuto,
 			Definition: b.definition(p), ExecutionRoleArn: aws.String(roleARN), NotificationType: budgetstypes.NotificationTypeActual, Subscribers: subs})
-		if err == nil || try >= 5 || !(strings.Contains(err.Error(), "role") || strings.Contains(err.Error(), "AccessDenied")) {
+		if err == nil || try >= 5 || (!strings.Contains(err.Error(), "role") && !strings.Contains(err.Error(), "AccessDenied")) {
 			break
 		}
 		if b.Sleep != nil {

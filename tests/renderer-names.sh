@@ -4,11 +4,12 @@
 # variable changed by a script other than its own is shared state, which lives
 # in state.js. ESLint sees one file at a time, so this looks at them together.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 # shellcheck source=tests/lib/renderer.sh
 source tests/lib/renderer.sh
 [[ -d app/node_modules/espree ]] || { echo "  (no app/node_modules - skipped)"; echo "renderer-names: 0 passed, 0 failed"; exit 0; }
-out=$(node - "$PWD/app/node_modules/espree" app/renderer/index.html $(renderer_files) <<'JS'
+mapfile -t rfiles < <(renderer_files)
+out=$(node - "$PWD/app/node_modules/espree" app/renderer/index.html "${rfiles[@]}" <<'JS'
 const fs = require('fs');
 const espree = require(process.argv[2]);
 const html = fs.readFileSync(process.argv[3], 'utf8');

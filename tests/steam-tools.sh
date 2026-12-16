@@ -6,7 +6,7 @@
 # /scratch/steam, and a push on 2026-09-14 archived four of them as games. Per-
 # game archiving never removes an absent app, so they would have stayed forever.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 SRC=host/ayis-library
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT

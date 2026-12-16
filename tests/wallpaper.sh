@@ -3,7 +3,7 @@
 # login, never over a wallpaper the person chose afterwards, and sent with the
 # scripts.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 check() { if [[ $2 == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1));

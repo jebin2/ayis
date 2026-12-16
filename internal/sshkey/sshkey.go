@@ -168,7 +168,7 @@ func Ensure(ctx context.Context, c KeyAdmin, name, pem, tagKey string, say func(
 		return err
 	}
 	if err := os.WriteFile(pem, []byte(aws.ToString(o.KeyMaterial)), 0o600); err != nil {
-		os.Remove(pem)
+		_ = os.Remove(pem)
 		return err
 	}
 	return os.Chmod(pem, 0o600)

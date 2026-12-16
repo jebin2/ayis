@@ -42,7 +42,7 @@ func Send(ctx context.Context, client *http.Client, env *config.Env, out *output
 		authorize(req, env)
 		var resp *http.Response
 		if resp, err = client.Do(req); err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if resp.StatusCode/100 != 2 {
 				err = fmt.Errorf("HTTP %d", resp.StatusCode)
 			}
@@ -81,7 +81,7 @@ func Push(ctx context.Context, client *http.Client, env *config.Env, out *output
 		authorize(req, env)
 		var resp *http.Response
 		if resp, err = client.Do(req); err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if resp.StatusCode/100 != 2 {
 				err = fmt.Errorf("HTTP %d", resp.StatusCode)
 			}

@@ -4,8 +4,7 @@
 # matches its fingerprint, and never when it does not). Run here with a stand-in
 # client and a web server on this machine.
 set -uo pipefail
-cd "$(dirname "$0")/.."
-ROOT=$PWD
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 WEB=""
 trap '[[ -n $WEB ]] && kill "$WEB" 2>/dev/null; rm -rf "$T"' EXIT

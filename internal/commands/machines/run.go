@@ -98,7 +98,7 @@ func Run(ctx context.Context, env *config.Env, get config.Lookup, args []string,
 			out.Fail(err)
 			return 1
 		}
-		fmt.Fprintf(out.Stdout, "%s\n", b)
+		_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 		return 0
 	}
 	out.Report("Machines", Show(t, all))

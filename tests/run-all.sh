@@ -30,7 +30,7 @@
 # A failed suite's whole output is kept, at the path printed beside it; a run
 # that passes keeps nothing.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 # The suites read dates, times and rupees the way the person who wrote them
 # does: Indian English, Indian time. Left to the machine they fail on any runner
 # whose locale is en-US ("Oct 10" for "10 Oct"). The DOM suites pass --lang=en-IN
@@ -48,6 +48,7 @@ JOBS="${TEST_JOBS:-$cpus}"
 [[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "TEST_JOBS must be a whole number of 1 or more, not '$JOBS'" >&2; exit 2; }
 [[ $TIMEOUT =~ ^[1-9][0-9]*$ ]] || { echo "TEST_TIMEOUT must be a whole number of seconds, not '$TIMEOUT'" >&2; exit 2; }
 dir=$(mktemp -d)
+# shellcheck disable=SC2034 # read by the EXIT trap below
 keep=0
 trap '(( keep )) || rm -rf "$dir"' EXIT
 
@@ -123,7 +124,9 @@ for t in "${suites[@]}"; do
     printf 'PASS  (%s assertions)\n' "$n_ok"
     [[ -n $summary ]] && printf '| %s | %ss | pass (%s assertions) |\n' "$t" "$secs" "$n_ok" >>"$summary"
   else
-    failed=$((failed+1)); keep=1
+    failed=$((failed+1))
+    # shellcheck disable=SC2034 # read by the EXIT trap above
+    keep=1
     if [[ $rc == 124 ]] && (( ms >= TIMEOUT * 1000 )); then why="TIMEOUT after ${TIMEOUT}s"
     else why="FAIL (exit $rc)"; fi
     echo "$why"

@@ -4,7 +4,7 @@
 # 15 s while something downloads. Not there with no machine; a read that fails
 # keeps the last answer and says so.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

@@ -2,7 +2,7 @@
 # The Logs page: a fetch says it is fetching where it was asked, and the
 # watchdog's log reads as what it decided, not forty copies of "nothing to do".
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

@@ -72,7 +72,7 @@ func (a *AWSStore) Get(ctx context.Context, bucket, region, key string) ([]byte,
 		}
 		return nil, err
 	}
-	defer o.Body.Close()
+	defer func() { _ = o.Body.Close() }()
 	var buf bytes.Buffer
 	_, err = io.Copy(&buf, io.LimitReader(o.Body, 64<<20))
 	return buf.Bytes(), err

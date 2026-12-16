@@ -39,10 +39,10 @@ func (c Client) Account(ctx context.Context, ip, user, pass string) {
 func (c Client) Wait(ctx context.Context, ip string, tries int, sleep func(time.Duration)) (up, firstRun bool) {
 	configured := 0
 	for i := 0; i < tries; i++ {
-		switch code := c.code(ctx, http.MethodGet, ip, "/welcome", 5*time.Second, "", ""); {
-		case code == 200:
+		switch c.code(ctx, http.MethodGet, ip, "/welcome", 5*time.Second, "", "") {
+		case 200:
 			return true, true
-		case code == 0:
+		case 0:
 			configured = 0
 		default:
 			up = true

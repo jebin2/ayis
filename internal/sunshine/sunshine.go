@@ -73,7 +73,7 @@ func (c Client) do(ctx context.Context, method, ip, path string, timeout time.Du
 	if err != nil {
 		return 0, nil
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	return resp.StatusCode, b
 }

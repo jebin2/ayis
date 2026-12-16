@@ -88,7 +88,7 @@ func Run(ctx context.Context, env *config.Env, opts Options, out *output.Out) in
 			out.Fail(err)
 			return 1
 		}
-		fmt.Fprintf(out.Stdout, "%s\n", b)
+		_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 		return 0
 	}
 	w.Render(f, out)

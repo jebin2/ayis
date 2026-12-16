@@ -3,7 +3,7 @@
 # names, AWS service names or commands in what ntfy shows. The log lines beside
 # each call keep all of that.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 fail=0
 BAD='S3|EC2|GAME_[A-Z_]+|instance|mirror|\bayis (init|destroy|check|open)|\bi-[0-9a-f]|OS shutdown|compute'
 

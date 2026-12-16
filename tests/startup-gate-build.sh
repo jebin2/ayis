@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2154 # shared with lib/startup-gate-harness.sh
 # The Build page, play as a session, and the Games table.
 # One of five files that were tests/startup-gate.sh; see lib/startup-gate-harness.sh.
 GATE_NAME=startup-gate-build
+# shellcheck source=tests/lib/startup-gate-harness.sh
 source "$(dirname "$0")/lib/startup-gate-harness.sh"
 
 echo "7. the Build page: a build is eight plain steps"

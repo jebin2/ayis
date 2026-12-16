@@ -3,7 +3,7 @@
 # or done. On a supervised build pieces run together and say when each is done; on
 # any other build the latest one to start is the one running, as always.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 # shellcheck source=tests/lib/renderer.sh
 source tests/lib/renderer.sh
 pass=0; fail=0

@@ -42,10 +42,10 @@ import (
 // fails the build when the two disagree.
 
 func cmdHelp(cl *call) int {
-	fmt.Fprintln(cl.stdout, "ayis - All Yours, Instantly Streamed")
-	fmt.Fprintln(cl.stdout)
+	_, _ = fmt.Fprintln(cl.stdout, "ayis - All Yours, Instantly Streamed")
+	_, _ = fmt.Fprintln(cl.stdout)
 	for _, c := range contract.Registry {
-		fmt.Fprintf(cl.stdout, "  ayis %-10s %s\n", c.Path[0], c.Summary)
+		_, _ = fmt.Fprintf(cl.stdout, "  ayis %-10s %s\n", c.Path[0], c.Summary)
 	}
 	return 0
 }

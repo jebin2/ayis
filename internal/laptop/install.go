@@ -31,7 +31,7 @@ func fetch(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		return nil, &httpError{resp.StatusCode}
 	}
@@ -127,7 +127,7 @@ func (i *Installer) tailscaleScript(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	f := filepath.Join(dir, "install.sh")
 	if os.WriteFile(f, b, 0o600) != nil {
 		return false

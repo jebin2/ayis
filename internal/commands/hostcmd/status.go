@@ -114,7 +114,7 @@ func (d Deps) Status(ctx context.Context, args []string, jsonOut bool, out *outp
 	s := d.Read(ctx, name)
 	if jsonOut {
 		b, _ := json.MarshalIndent(s, "", "  ")
-		fmt.Fprintf(out.Stdout, "%s\n", b)
+		_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 		return 0
 	}
 	mark := func(b bool) string {
@@ -131,11 +131,11 @@ func (d Deps) Status(ctx context.Context, args []string, jsonOut bool, out *outp
 	if s.TailnetIP != nil {
 		at = " at " + *s.TailnetIP
 	}
-	fmt.Fprintf(out.Stdout, "  %s %s (%s)\n", s.Name, s.SSH, osName)
-	fmt.Fprintf(out.Stdout, "  %s ssh\n  %s on the tailnet%s\n  %s Sunshine\n  %s Sunshine login\n  %s paired with Moonlight\n",
+	_, _ = fmt.Fprintf(out.Stdout, "  %s %s (%s)\n", s.Name, s.SSH, osName)
+	_, _ = fmt.Fprintf(out.Stdout, "  %s ssh\n  %s on the tailnet%s\n  %s Sunshine\n  %s Sunshine login\n  %s paired with Moonlight\n",
 		mark(s.Reachable), mark(s.Online), at, mark(s.Sunshine), mark(s.LoginOK), mark(s.Paired))
 	if s.Reachable && s.Desktop == nil {
-		fmt.Fprintln(out.Stdout, "  ! no desktop signed in - Sunshine streams a signed-in desktop")
+		_, _ = fmt.Fprintln(out.Stdout, "  ! no desktop signed in - Sunshine streams a signed-in desktop")
 	}
 	return 0
 }

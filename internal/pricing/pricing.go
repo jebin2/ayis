@@ -138,7 +138,7 @@ func readFile(path string) (map[string]string, bool) {
 	if err != nil {
 		return nil, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return readLines(f), true
 }
 

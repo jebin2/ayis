@@ -9,7 +9,7 @@
 # What a source grep cannot see is which branch the painter takes, so this loads
 # the real page and reads the words back out of the three states.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"
@@ -417,7 +417,8 @@ contains "  and for which account"     "$(row 'OK DETAIL')"   "account 123456789
 # The ARN and the credentials file are plumbing; the account number is the
 # one fact that catches a key for the wrong account.
 lacks    "  not the ARN"               "$(row 'OK DETAIL')"   "user/example"
-lacks    "  nor the file it came from" "$(row 'OK DETAIL')"   "~/.aws"
+# shellcheck disable=SC2088 # asserts the literal UI string
+lacks    "  nor the file it came from" "$(row 'OK DETAIL')"   '~/.aws'
 
 echo "4. no warning strip above the pages"
 # There was one; setup checks all of this before the app is usable, and a

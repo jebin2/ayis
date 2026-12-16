@@ -5,7 +5,7 @@
 #
 # Only processes this script started are ever killed, by the pid it was given.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 SRC=$PWD/host/ayis-build
 T=$(mktemp -d); pass=0; fail=0
 SUPPID=""

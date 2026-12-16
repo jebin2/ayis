@@ -102,7 +102,7 @@ func (j *Journal) Line(text string) {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	fmt.Fprintf(j.f, "%s run=%s %s | %s\n", j.Now().Format("2006-01-02T15:04:05-07:00"), j.Run, j.Command, Redact(text, j.secrets))
+	_, _ = fmt.Fprintf(j.f, "%s run=%s %s | %s\n", j.Now().Format("2006-01-02T15:04:05-07:00"), j.Run, j.Command, Redact(text, j.secrets))
 }
 
 // Close closes the log.

@@ -43,7 +43,6 @@ type acct struct {
 	shutdown         string // what shutdown behaviour reads back
 	launched         time.Time
 	calls            []string
-	profile          bool
 	lastRun          *ec2.RunInstancesInput
 }
 

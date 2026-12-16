@@ -189,7 +189,7 @@ func (a AWSSource) FX(ctx context.Context) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		return 0, fmt.Errorf("exchange rate: HTTP %d", resp.StatusCode)
 	}

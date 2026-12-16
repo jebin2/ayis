@@ -168,7 +168,7 @@ func (b Box) Ping(ctx context.Context, jsonOut, watch bool, w io.Writer, out *ou
 		if ms >= 0 {
 			median = strconv.Itoa(ms)
 		}
-		fmt.Fprintf(w, `{"node":"%s","path":"%s","median_ms":%s}`+"\n", b.Node, strings.SplitN(path, " ", 2)[0], median)
+		_, _ = fmt.Fprintf(w, `{"node":"%s","path":"%s","median_ms":%s}`+"\n", b.Node, strings.SplitN(path, " ", 2)[0], median)
 		return 0
 	}
 	var t strings.Builder

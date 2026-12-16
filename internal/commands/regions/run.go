@@ -43,7 +43,7 @@ func Run(ctx context.Context, env *config.Env, args []string, jsonFlag bool, out
 		if jsonFlag {
 			return emit(o, out)
 		}
-		fmt.Fprint(out.Stdout, ShowOptIn(o))
+		_, _ = fmt.Fprint(out.Stdout, ShowOptIn(o))
 		return 0
 	case "enable":
 		if len(args) == 0 || args[0] == "" {
@@ -55,7 +55,7 @@ func Run(ctx context.Context, env *config.Env, args []string, jsonFlag bool, out
 		l := Enabled(ctx, ec2.NewFromConfig(cfg), env.Region())
 		if jsonFlag {
 			b, _ := json.Marshal(l)
-			fmt.Fprintf(out.Stdout, "%s\n", b)
+			_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 			return 0
 		}
 		out.Report("Regions", Show(l))
@@ -71,6 +71,6 @@ func emit(v any, out *output.Out) int {
 		out.Fail(err)
 		return 1
 	}
-	fmt.Fprintf(out.Stdout, "%s\n", b)
+	_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 	return 0
 }

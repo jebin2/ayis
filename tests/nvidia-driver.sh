@@ -15,7 +15,7 @@
 #
 # The fix is to check the thing that is actually required: a version floor.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin"

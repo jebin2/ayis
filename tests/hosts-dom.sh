@@ -13,7 +13,7 @@
 #     so on its card, with the button that reopens them;
 #   * a setup in flight is not cancelled by Try again, which cancels reads.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

@@ -44,7 +44,7 @@ func Local(path, id string) []string {
 				out = append(out, sc.Text())
 			}
 		}
-		fh.Close()
+		_ = fh.Close()
 	}
 	return out
 }
@@ -74,28 +74,28 @@ func Run(ctx context.Context, env *config.Env, get func(string) (string, bool), 
 	}
 	path := journal.Path(get)
 	local := Local(path, id)
-	fmt.Fprintf(out.Stdout, "==> this computer (%s)\n", path)
+	_, _ = fmt.Fprintf(out.Stdout, "==> this computer (%s)\n", path)
 	if len(local) == 0 {
-		fmt.Fprintln(out.Stdout, "    no line of this run")
+		_, _ = fmt.Fprintln(out.Stdout, "    no line of this run")
 	}
 	for _, l := range local {
-		fmt.Fprintln(out.Stdout, l)
+		_, _ = fmt.Fprintln(out.Stdout, l)
 	}
-	fmt.Fprintln(out.Stdout, "==> the cloud watchdog, about the machine this run launched or started (last 14 days)")
+	_, _ = fmt.Fprintln(out.Stdout, "==> the cloud watchdog, about the machine this run launched or started (last 14 days)")
 	cfg, err := awscfg.New(ctx, env.Region())
 	if err == nil {
 		var lines []string
 		if lines, err = Watchdog(ctx, cloudwatchlogs.NewFromConfig(cfg), env.Host(), id, time.Now().AddDate(0, 0, -14)); err == nil {
 			if len(lines) == 0 {
-				fmt.Fprintln(out.Stdout, "    no line of this run")
+				_, _ = fmt.Fprintln(out.Stdout, "    no line of this run")
 			}
 			for _, l := range lines {
-				fmt.Fprintln(out.Stdout, l)
+				_, _ = fmt.Fprintln(out.Stdout, l)
 			}
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(out.Stdout, "    could not be read: %v\n", err)
+		_, _ = fmt.Fprintf(out.Stdout, "    could not be read: %v\n", err)
 	}
 	return 0
 }

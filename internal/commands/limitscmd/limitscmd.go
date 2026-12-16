@@ -228,7 +228,7 @@ func Run(ctx context.Context, env *config.Env, args []string, jsonFlag bool, out
 	st := Read(ctx, env, c.ssm, c.ec2, c.iam, c.budgets, c.account, now)
 	if jsonFlag {
 		b, _ := json.MarshalIndent(st, "", "  ")
-		fmt.Fprintf(out.Stdout, "%s\n", b)
+		_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 		return 0
 	}
 	if sub != "status" {

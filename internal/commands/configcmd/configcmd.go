@@ -191,7 +191,7 @@ func Run(env *config.Env, args []string, jsonFlag bool, out *output.Out, share S
 			out.Fail(err)
 			return 1
 		}
-		fmt.Fprintf(out.Stdout, "%s\n", v)
+		_, _ = fmt.Fprintf(out.Stdout, "%s\n", v)
 		return 0
 	}
 	out.Die("usage: ayis config [show|--json|get <key>|set <key> [value]]")
@@ -204,6 +204,6 @@ func printJSON(env *config.Env, out *output.Out) int {
 		out.Fail(err)
 		return 1
 	}
-	fmt.Fprintf(out.Stdout, "%s\n", b)
+	_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 	return 0
 }

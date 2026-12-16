@@ -464,7 +464,7 @@ type STS struct{ S *Scenario }
 
 func (s STS) GetCallerIdentity(context.Context, *sts.GetCallerIdentityInput, ...func(*sts.Options)) (*sts.GetCallerIdentityOutput, error) {
 	if err := s.S.hit("GetCallerIdentity"); err != nil {
-		return nil, errors.New("The security token included in the request is invalid")
+		return nil, errors.New("The security token included in the request is invalid") //nolint:staticcheck // verbatim AWS STS message
 	}
 	return &sts.GetCallerIdentityOutput{Account: aws.String(s.S.Account)}, nil
 }

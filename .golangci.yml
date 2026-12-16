@@ -1,6 +1,5 @@
-# Go lint for ayis (docs/plans/production-readiness.md, P0). Report-only in CI
-# until the existing findings are fixed; then it blocks. Thresholds start at
-# today's worst and only go down.
+# Go lint for ayis (docs/plans/production-readiness.md, P0). Blocking in CI.
+# Thresholds start at the measured worst and only go down.
 version: "2"
 
 run:

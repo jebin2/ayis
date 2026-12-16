@@ -128,7 +128,7 @@ func (a *AWS) RTT(ctx context.Context, region string, samples int) (float64, boo
 		if err != nil {
 			continue
 		}
-		conn.Close()
+		_ = conn.Close()
 		if d > 0 {
 			ms = append(ms, float64(d.Microseconds())/1000)
 		}

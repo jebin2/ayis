@@ -42,9 +42,11 @@ func (i *iamFake) PutRolePolicy(_ context.Context, in *iam.PutRolePolicyInput, _
 
 func destroyRig(t *testing.T, input string) (*rig, DestroyDeps, *iamFake, *library.MemStore) {
 	r := newRig(t, input)
-	r.d.Env.Set("GAME_INSTANCE_ID", "i-0abc")
-	r.d.Env.Set("SUNSHINE_USER", "admin")
-	r.d.Env.Set("GAME_REGION", "ap-south-1")
+	for k, v := range map[string]string{"GAME_INSTANCE_ID": "i-0abc", "SUNSHINE_USER": "admin", "GAME_REGION": "ap-south-1"} {
+		if err := r.d.Env.Set(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s := library.NewMemStore()
 	name := bucket.Name("123", "ayis", "ap-south-1")
 	s.Add(name, "ap-south-1", "steam/index.json", 10)

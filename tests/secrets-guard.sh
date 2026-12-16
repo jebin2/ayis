@@ -15,7 +15,7 @@
 # is still caught. The suite first proves each shape fires on a deliberately bad
 # string, because a guard that quietly matches nothing is worse than none.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 pass=0; fail=0
 ok()   { echo "  ok   $1"; pass=$((pass+1)); }
 bad()  { echo "  FAIL $1"; fail=$((fail+1)); }
@@ -38,7 +38,7 @@ ALLOWED='AKIABADBADBADBAD9999|AKIAGOODGOODGOOD1234|AKIAIOSFODNN7EXAMPLE|tskey-(a
 
 # Reads text on stdin; prints each line that holds a shape that is not an allowed fake.
 flag() {   # flag <regex>
-  local re=$1 line m left
+  local re=$1 line left
   while IFS= read -r line; do
     left=$(printf '%s' "$line" | grep -oE -e "$re" | grep -vxE -e "$ALLOWED" || true)
     [[ -z $left ]] || printf '%s\n' "$line"

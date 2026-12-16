@@ -75,7 +75,7 @@ func say(out *output.Out, text string) {
 		out.LogAs("info", text)
 		return
 	}
-	fmt.Fprintln(out.Stderr, text)
+	_, _ = fmt.Fprintln(out.Stderr, text)
 }
 
 // shareSetting is how `ayis config set` tells the account about an account

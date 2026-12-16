@@ -151,7 +151,8 @@ func rowsOf(b Box, archived []library.App) []row {
 		pctN, etaN, incomplete := -1.0, 0.0, false
 		var totalN, leftN, roomN int64
 		var shown float64
-		if st == "downloading" && a.Stage > 0 {
+		switch {
+		case st == "downloading" && a.Stage > 0:
 			// Progress comes from the DISK, as space actually used: what is committed
 			// plus what is staged in downloading/<appid>, against BytesToStage. At the
 			// same moment Steam's window said 61%, this said 62%; apparent size said
@@ -185,7 +186,7 @@ func rowsOf(b Box, archived []library.App) []row {
 				etaN = wire / float64(b.Rate) / 60
 			}
 			shown = onDisk
-		} else if st == "downloading" && a.Want > 0 && a.GotKnown {
+		case st == "downloading" && a.Want > 0 && a.GotKnown:
 			// Nothing staged to measure: Steam's own downloaded-of-to-download.
 			got := min(float64(a.Got), float64(a.Want))
 			pct := 100.0 * got / float64(a.Want)
@@ -198,7 +199,7 @@ func rowsOf(b Box, archived []library.App) []row {
 				etaN = left / float64(b.Rate) / 60
 			}
 			shown = got
-		} else {
+		default:
 			shown = float64(a.Size)
 			if a.Size == 0 {
 				shown = float64(a.Done)

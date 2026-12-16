@@ -68,7 +68,7 @@ func (a *Asker) Ask(id, prompt, def, choices string) string {
 		}
 		return def
 	}
-	fmt.Fprint(a.Prompts, prompt)
+	_, _ = fmt.Fprint(a.Prompts, prompt)
 	if s, _ := a.line(); s != "" {
 		return s
 	}
@@ -82,7 +82,7 @@ func (a *Asker) Secret(id, prompt string) string {
 		s, _ := a.line()
 		return s
 	}
-	fmt.Fprint(a.Prompts, prompt)
+	_, _ = fmt.Fprint(a.Prompts, prompt)
 	var s string
 	switch {
 	case a.ReadSecret != nil:
@@ -92,7 +92,7 @@ func (a *Asker) Secret(id, prompt string) string {
 	default:
 		s, _ = a.line()
 	}
-	fmt.Fprintln(a.Prompts)
+	_, _ = fmt.Fprintln(a.Prompts)
 	return s
 }
 

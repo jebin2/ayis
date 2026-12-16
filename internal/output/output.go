@@ -62,7 +62,7 @@ func (o *Out) Event(t string, kv ...string) {
 		}
 	}
 	b.WriteString("}\n")
-	io.WriteString(o.Stderr, b.String())
+	_, _ = io.WriteString(o.Stderr, b.String())
 }
 
 // jstr is a JSON string with the escape codes and carriage returns dropped. It
@@ -84,7 +84,7 @@ func (o *Out) Die(text string) {
 		o.Event("error", "text", text)
 		return
 	}
-	fmt.Fprintf(o.Stderr, "%s  error: %s\n", o.ts(), text)
+	_, _ = fmt.Fprintf(o.Stderr, "%s  error: %s\n", o.ts(), text)
 }
 
 // Fail is Die for an error: its words, then one sentence of what to do about
@@ -111,7 +111,7 @@ func (o *Out) Say(text string) {
 		o.open, o.began = true, o.now()
 		return
 	}
-	fmt.Fprintf(o.Stdout, "\n%s  ==> %s\n", o.ts(), text)
+	_, _ = fmt.Fprintf(o.Stdout, "\n%s  ==> %s\n", o.ts(), text)
 }
 
 // SayID is Say for a step the app follows by id; plain, it is exactly Say.
@@ -209,7 +209,7 @@ func (o *Out) Log(text string) {
 		o.Event("line", "kind", Kind(text), "text", text)
 		return
 	}
-	fmt.Fprintf(o.Stdout, "%s      %s\n", o.ts(), text)
+	_, _ = fmt.Fprintf(o.Stdout, "%s      %s\n", o.ts(), text)
 }
 
 // LogAs is a detail line whose meaning the caller states, instead of it being
@@ -227,7 +227,7 @@ func (o *Out) LogAs(kind, text string) {
 // Gap is a blank line.
 func (o *Out) Gap() {
 	if !o.JSON {
-		fmt.Fprintln(o.Stdout)
+		_, _ = fmt.Fprintln(o.Stdout)
 	}
 }
 
@@ -237,7 +237,7 @@ func (o *Out) Echo(text string) {
 		o.Event("line", "kind", Kind(text), "text", text)
 		return
 	}
-	fmt.Fprintln(o.Stdout, text)
+	_, _ = fmt.Fprintln(o.Stdout, text)
 }
 
 // Block is a boxed note: the lines as they are, or one block event so the app
@@ -247,7 +247,7 @@ func (o *Out) Block(title, text string) {
 		o.Event("block", "title", title, "text", strings.TrimRight(text, "\n"))
 		return
 	}
-	io.WriteString(o.Stdout, text)
+	_, _ = io.WriteString(o.Stdout, text)
 }
 
 // Report is a finished report. Plain, it is the text as it is; in events it is
@@ -261,7 +261,7 @@ func (o *Out) Report(title, text string) {
 		o.Event("report", "title", title, "text", strings.TrimRight(text, "\n"))
 		return
 	}
-	io.WriteString(o.Stdout, text)
+	_, _ = io.WriteString(o.Stdout, text)
 }
 
 // Relay passes the box's output on. Plain, every line is indented. In events,
@@ -275,7 +275,7 @@ func (o *Out) Relay(r io.Reader, indent string) {
 	for sc.Scan() {
 		line := sc.Text()
 		if !o.JSON {
-			fmt.Fprintf(o.Stdout, "%s%s\n", indent, line)
+			_, _ = fmt.Fprintf(o.Stdout, "%s%s\n", indent, line)
 			continue
 		}
 		if strings.TrimSpace(line) == "" {

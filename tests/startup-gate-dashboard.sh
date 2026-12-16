@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2154 # shared with lib/startup-gate-harness.sh
 # Choosing a location, the location popup, and the dashboard: what is billing, in rupees.
 # One of five files that were tests/startup-gate.sh; see lib/startup-gate-harness.sh.
 GATE_NAME=startup-gate-dashboard
+# shellcheck source=tests/lib/startup-gate-harness.sh
 source "$(dirname "$0")/lib/startup-gate-harness.sh"
 
 echo "4d. a region that cannot rent the machine is not 'ready'"

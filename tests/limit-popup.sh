@@ -2,7 +2,7 @@
 # host/limit-popup.sh: the watchdog's limit messages, read back from the ntfy
 # topic and shown on the streamed desktop - those only, each once.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 pass=0; fail=0
 check() { if [[ $2 == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1));
           else echo "  FAIL $1: got '$2' want '$3'"; fail=$((fail+1)); fi; }
@@ -35,7 +35,7 @@ check "the next look starts after it" "$(tail -1 "$T/asked")" "https://ntfy.exam
 check "nothing new, nothing shown" "$(cat "$T/shown")" ""
 check "  and the place is kept" "$(cat "$T/state")" "m3"
 : > "$T/asked"
-AYIS_NTFY_URL= LIMIT_POPUP_FETCH="$T/fetch" bash host/limit-popup.sh
+AYIS_NTFY_URL='' LIMIT_POPUP_FETCH="$T/fetch" bash host/limit-popup.sh
 check "no topic: off" "$(cat "$T/asked")" ""
 check "the installer puts the timer on" "$(grep -c 'enable --now limit-popup.timer' host/install-watchdog.sh)" "1"
 check "  and the service loads the notify settings" "$(grep -c 'EnvironmentFile=-/etc/ayis-notify.conf' host/limit-popup.service)" "1"
@@ -52,7 +52,7 @@ F
 chmod +x "$T/curl"
 PATH="$T:$PATH" AYIS_NTFY_URL=https://ntfy.example/t AYIS_NTFY_TOKEN=tk_test bash host/ayis-notify "Title" "Body" high warning
 check "the box sends with the token" "$(grep -c '^Authorization: Bearer tk_test$' "$T/curl.args")" "1"
-PATH="$T:$PATH" AYIS_NTFY_URL=https://ntfy.example/t AYIS_NTFY_TOKEN= bash host/ayis-notify "Title" "Body"
+PATH="$T:$PATH" AYIS_NTFY_URL=https://ntfy.example/t AYIS_NTFY_TOKEN='' bash host/ayis-notify "Title" "Body"
 check "  and without one, no header" "$(grep -c 'Authorization' "$T/curl.args")" "0"
 mkdir -p "$T/inst"; printf 'https://ntfy.example/t\ntk_test\n' > "$T/inst/notify.url"
 conf=$(cd "$T/inst" && bash -c "$(sed -n '/^if \[\[ -s notify.url \]\]; then/,/^fi$/p' "$OLDPWD/host/install-watchdog.sh" \

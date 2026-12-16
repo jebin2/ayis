@@ -281,10 +281,9 @@ func (c *Changer) Move(ctx context.Context, args []string) int {
 	c.Out.Echo(fmt.Sprintf("This copies %s (%.1f GB) from %s to %s, checks every file, then deletes it from %s.", g.Name, gb(g.Bytes), sr, dr, sr))
 	// Billed where the bytes leave, at that region's price - and not at all
 	// inside one region, where a copy pays only its requests.
-	switch {
-	case sr == dr:
+	if sr == dr {
 		c.Out.Echo(fmt.Sprintf("Both are in %s, so there is no transfer charge - only a few rupees of requests.", dr))
-	default:
+	} else {
 		if p := c.Price(ctx, sr, "AYIS_XREGION_USD_GB"); p != nil && c.M.INR != nil {
 			c.Out.Echo(fmt.Sprintf("AWS charges about INR %.0f once to copy between regions.", gb(g.Bytes)**p**c.M.INR))
 		} else {

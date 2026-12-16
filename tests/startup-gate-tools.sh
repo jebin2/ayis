@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2154 # shared with lib/startup-gate-harness.sh
 # What the window asks for when there is no ayis, and when a tool is missing.
 # One of five files that were tests/startup-gate.sh; see lib/startup-gate-harness.sh.
 GATE_NAME=startup-gate-tools
+# shellcheck source=tests/lib/startup-gate-harness.sh
 source "$(dirname "$0")/lib/startup-gate-harness.sh"
 
 echo "0. there is no ayis at all"

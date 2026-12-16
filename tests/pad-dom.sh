@@ -4,7 +4,7 @@
 # nothing at all while the window is not the one in focus, because the same
 # controller is playing a game in Moonlight then.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

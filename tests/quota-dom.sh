@@ -8,7 +8,7 @@
 # logged, the button simply did nothing. Then the appeal was painted over what
 # ayis had said, so a request that HAD been filed read as homework.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 # shellcheck source=tests/lib/renderer.sh
 source tests/lib/renderer.sh
 T=$(mktemp -d); pass=0; fail=0

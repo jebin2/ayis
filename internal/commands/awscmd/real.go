@@ -68,7 +68,7 @@ func newDisconnector(ctx context.Context, env *config.Env, inv inventory.Invento
 	}
 	get := config.OSLookup
 	d := &Disconnector{Out: out, Ask: ask.FromEnv(out), Env: env,
-		Inventory: func(ctx context.Context) inventory.Result { return inv.Read(ctx) }}
+		Inventory: inv.Read}
 	// Everything the current region has goes through destroy --all --force, as the
 	// Bash ran cmd_destroy --all --force; one failure there must not stop the rest.
 	d.DestroyHere = func(ctx context.Context) int {

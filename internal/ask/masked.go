@@ -46,12 +46,12 @@ func MaskedRead(in io.Reader, w io.Writer) (string, error) {
 		case 0x7f, 0x08:
 			if len(v) > 0 {
 				v = v[:len(v)-1]
-				io.WriteString(w, "\b \b")
+				_, _ = io.WriteString(w, "\b \b")
 			}
 		default:
 			if c >= 0x20 {
 				v = append(v, rune(c))
-				io.WriteString(w, "*")
+				_, _ = io.WriteString(w, "*")
 			}
 		}
 	}
@@ -66,6 +66,6 @@ func readMasked(w io.Writer) (string, error) {
 		b, err := term.ReadPassword(fd)
 		return strings.TrimSpace(string(b)), err
 	}
-	defer term.Restore(fd, old)
+	defer func() { _ = term.Restore(fd, old) }()
 	return MaskedRead(os.Stdin, w)
 }

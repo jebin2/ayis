@@ -3,7 +3,7 @@
 # it adds the folder once Steam is closed, puts it back if Steam drops it, and
 # never touches the list while Steam is running.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 check() { if [[ $2 == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1));

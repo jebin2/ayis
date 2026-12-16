@@ -130,7 +130,7 @@ func TestADevNullInputIsNotATerminal(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	old := os.Stdin
 	os.Stdin = f
 	defer func() { os.Stdin = old }()

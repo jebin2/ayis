@@ -73,6 +73,7 @@ func (b Budget) Arm(ctx context.Context) error {
 	// went on, and could never email.
 	bud := &budgetstypes.Budget{BudgetName: aws.String(name), BudgetLimit: &budgetstypes.Spend{Amount: aws.String(usd), Unit: aws.String("USD")},
 		TimeUnit: budgetstypes.TimeUnitMonthly, BudgetType: budgetstypes.BudgetTypeCost,
+		//nolint:staticcheck // AWS Budgets CostTypes kept for compatibility with existing budgets
 		CostTypes: &budgetstypes.CostTypes{IncludeCredit: aws.Bool(false), IncludeRefund: aws.Bool(false), IncludeTax: aws.Bool(true)}}
 	if _, err := b.C.DescribeBudget(ctx, &budgets.DescribeBudgetInput{AccountId: aws.String(b.Account), BudgetName: aws.String(name)}); err == nil {
 		if _, err := b.C.UpdateBudget(ctx, &budgets.UpdateBudgetInput{AccountId: aws.String(b.Account), NewBudget: bud}); err != nil {

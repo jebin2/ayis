@@ -118,7 +118,7 @@ func emit(v any, out *output.Out) int {
 		out.Fail(err)
 		return 1
 	}
-	fmt.Fprintf(out.Stdout, "%s\n", b)
+	_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 	return 0
 }
 

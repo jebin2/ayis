@@ -59,14 +59,15 @@ func (m Mutator) now() time.Time {
 // or passed in is checked here, once, for every command that writes.
 func (m Mutator) Place(ctx context.Context, from string) (bucket, region string, err error) {
 	cur, ok := m.BucketName()
-	if from == "" {
+	switch {
+	case from == "":
 		if !ok {
 			return "", "", errors.New("could not work out the archive bucket - AWS did not answer")
 		}
 		bucket = cur
-	} else if ok && from == cur {
+	case ok && from == cur:
 		bucket = cur
-	} else {
+	default:
 		if m.Account == "" {
 			return "", "", errors.New("AWS did not answer - could not check that bucket is ayis's")
 		}

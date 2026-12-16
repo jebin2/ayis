@@ -52,7 +52,7 @@ func ParseFacts(out string) BoxFacts {
 				continue
 			}
 			var n int64
-			fmt.Sscan(c[2], &n)
+			_, _ = fmt.Sscan(c[2], &n)
 			f.Games = append(f.Games, Game{c[3], n})
 		}
 	}

@@ -1,5 +1,4 @@
-// ESLint for the desktop app (docs/plans/production-readiness.md, P0).
-// Report-only in CI until today's findings are fixed; then it blocks.
+// ESLint for the desktop app (docs/plans/production-readiness.md, P0). Blocking in CI.
 import fs from 'node:fs';
 import * as espree from 'espree';
 import globals from 'globals';

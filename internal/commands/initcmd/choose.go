@@ -37,7 +37,7 @@ type Chooser struct {
 
 const gib = 1073741824.0
 
-func (c Chooser) say(format string, a ...any) { fmt.Fprintf(c.Ask.Prompts, format, a...) }
+func (c Chooser) say(format string, a ...any) { _, _ = fmt.Fprintf(c.Ask.Prompts, format, a...) }
 
 // Choose settles GAME_APPS and remembers it in .env, so the common case next time
 // is pressing Enter. On failure it keeps whatever .env already said rather than

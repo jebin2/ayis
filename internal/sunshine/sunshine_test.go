@@ -24,7 +24,6 @@ type server struct {
 	stale       bool // an interrupted run left a request of its own, listed first
 	pin         string
 	clients     []string
-	acceptPin   bool // the PIN is accepted but no client is saved when false after
 	saveClient  bool
 	welcomeCode int // 0: derived from whether an account exists
 	hits        []string

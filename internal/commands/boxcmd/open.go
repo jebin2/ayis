@@ -29,7 +29,7 @@ func (d Deps) waitFor(ctx context.Context, id, desc string, tries int, ok func()
 	// reported as events instead, one every poll.
 	dots := !d.Out.JSON
 	if dots {
-		fmt.Fprint(d.Out.Stdout, desc)
+		_, _ = fmt.Fprint(d.Out.Stdout, desc)
 	}
 	// Seconds as they really passed, not tries x 2: a try can itself take seconds
 	// (a ping with a 5 s timeout), and "10 s" said over 40 real ones read as wrong.
@@ -41,26 +41,26 @@ func (d Deps) waitFor(ctx context.Context, id, desc string, tries int, ok func()
 		// Ctrl-C and SIGTERM cancel ctx; without this the loop ran to its end.
 		if ctx.Err() != nil {
 			if dots {
-				fmt.Fprint(d.Out.Stdout, " interrupted\n")
+				_, _ = fmt.Fprint(d.Out.Stdout, " interrupted\n")
 			}
 			d.Out.Wait(id, "interrupted", desc, since(), limit)
 			return false
 		}
 		if ok() {
 			if dots {
-				fmt.Fprint(d.Out.Stdout, " ok\n")
+				_, _ = fmt.Fprint(d.Out.Stdout, " ok\n")
 			}
 			d.Out.Wait(id, "done", desc, since(), limit)
 			return true
 		}
 		if dots {
-			fmt.Fprint(d.Out.Stdout, ".")
+			_, _ = fmt.Fprint(d.Out.Stdout, ".")
 		}
 		d.Out.Wait(id, "waiting", desc, since(), limit)
 		d.sleep(2 * time.Second)
 	}
 	if dots {
-		fmt.Fprint(d.Out.Stdout, " TIMEOUT\n")
+		_, _ = fmt.Fprint(d.Out.Stdout, " TIMEOUT\n")
 	}
 	d.Out.Wait(id, "timeout", desc, since(), limit)
 	return false
@@ -293,7 +293,7 @@ func (d Deps) Open(ctx context.Context) int {
 		}
 		c, err := net.DialTimeout("tcp", addr, 2*time.Second)
 		if err == nil {
-			c.Close()
+			_ = c.Close()
 		}
 		return err == nil
 	}) {
@@ -653,7 +653,7 @@ func (d Deps) reach(addr string, timeout time.Duration) bool {
 	}
 	c, err := net.DialTimeout("tcp", addr, timeout)
 	if err == nil {
-		c.Close()
+		_ = c.Close()
 	}
 	return err == nil
 }

@@ -165,7 +165,7 @@ global_prep_cmd = []
 # real: the frame grab moves to the CPU, roughly one core at 1080p60 on 4 vCPUs.
 # Encoding still runs on the GPU through NVENC, which is the expensive half.
 #
-# If NvFBC is ever worth retrying, set `capture = nvfbc` and watch for that
+# If NvFBC is ever worth retrying, set 'capture = nvfbc' and watch for that
 # error on the SECOND session, not the first.
 capture = x11
 csrf_allowed_origins = $ORIGINS

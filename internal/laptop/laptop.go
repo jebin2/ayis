@@ -56,7 +56,7 @@ func (l Laptop) Missing() []string {
 	for _, t := range Tools {
 		switch t.Key {
 		case "ssh":
-			if !(l.Runner.Has("ssh") && l.Runner.Has("scp")) {
+			if !l.Runner.Has("ssh") || !l.Runner.Has("scp") {
 				out = append(out, t.Key)
 			}
 		default:

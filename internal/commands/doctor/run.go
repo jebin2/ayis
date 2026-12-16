@@ -67,10 +67,10 @@ func Run(ctx context.Context, env *config.Env, jsonFlag bool, out *output.Out) i
 			out.Fail(err)
 			return 1
 		}
-		fmt.Fprintln(out.Stdout, string(b))
+		_, _ = fmt.Fprintln(out.Stdout, string(b))
 	} else {
 		out.Say("doctor")
-		fmt.Fprint(out.Stdout, r.Text())
+		_, _ = fmt.Fprint(out.Stdout, r.Text())
 	}
 	// In JSON the answer is the data, and a read that "failed" would hide it; a
 	// script reading the plain words gets the exit status.

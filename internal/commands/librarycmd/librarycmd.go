@@ -173,9 +173,9 @@ func Run(ctx context.Context, env *config.Env, get config.Lookup, args []string,
 		}
 	case "--bucket", "bucket":
 		if r.BucketOK {
-			fmt.Fprintf(out.Stdout, "%s\n", r.Bucket)
+			_, _ = fmt.Fprintf(out.Stdout, "%s\n", r.Bucket)
 		} else {
-			fmt.Fprintf(out.Stdout, "(unknown - AWS did not answer)\n")
+			_, _ = fmt.Fprintf(out.Stdout, "(unknown - AWS did not answer)\n")
 		}
 		return 0
 	case "list":
@@ -249,7 +249,7 @@ func emit(v any, out *output.Out) int {
 		out.Fail(err)
 		return 1
 	}
-	fmt.Fprintf(out.Stdout, "%s\n", b)
+	_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 	return 0
 }
 

@@ -247,20 +247,20 @@ func (d Deps) removeAll(ctx context.Context, x DestroyDeps, a AllDeps) (rc int, 
 		dots := !d.Out.JSON
 		const what = "waiting for the network interface to be released"
 		if dots {
-			fmt.Fprint(d.Out.Stdout, "    "+what)
+			_, _ = fmt.Fprint(d.Out.Stdout, "    "+what)
 		}
 		deleted := false
 		for i := 1; i <= 12; i++ {
 			if _, err := a.EC2.DeleteSecurityGroup(ctx, &ec2.DeleteSecurityGroupInput{GroupId: aws.String(plan.SecurityGroup)}); err == nil {
 				if dots {
-					fmt.Fprintf(d.Out.Stdout, " deleted (%ds)\n", (i-1)*5)
+					_, _ = fmt.Fprintf(d.Out.Stdout, " deleted (%ds)\n", (i-1)*5)
 				}
 				d.Out.Wait("destroy.security-group", "done", what, (i-1)*5, 60)
 				deleted = true
 				break
 			}
 			if dots {
-				fmt.Fprint(d.Out.Stdout, ".")
+				_, _ = fmt.Fprint(d.Out.Stdout, ".")
 			}
 			d.Out.Wait("destroy.security-group", "waiting", what, (i-1)*5, 60)
 			if i < 12 {
@@ -270,7 +270,7 @@ func (d Deps) removeAll(ctx context.Context, x DestroyDeps, a AllDeps) (rc int, 
 		if !deleted {
 			d.Out.Wait("destroy.security-group", "timeout", what, 60, 60)
 			if dots {
-				fmt.Fprint(d.Out.Stdout, "\n")
+				_, _ = fmt.Fprint(d.Out.Stdout, "\n")
 			}
 			d.Out.Echo("    still in use - delete it manually later: " + plan.SecurityGroup)
 		}

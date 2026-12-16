@@ -11,7 +11,7 @@
 # marker being wiped (every stop reformats /scratch), and Steam dropping the
 # entry (what a first sign-in can do), and a Steam that does not exit when asked.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 MOD=lib/bootstrap.d/72-steam-prewarm.sh
 [[ -f $MOD ]] || { echo "cannot find $MOD"; exit 1; }
 SRC=$(mktemp)
@@ -35,7 +35,7 @@ check() { if [[ $2 == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1));
           else echo "  FAIL $1: got '$2' want '$3'"; fail=$((fail+1)); fi; }
 
 setup() {
-  rm -rf "$T/home" "$T/scratch"
+  rm -rf "${T:?}/home" "$T/scratch"
   mkdir -p "$ROOT/ubuntu12_64" "$ROOT/config" "$HOME/.steam" "$STEAM_LIB_DIR/steamapps" "$T/bin"
   ln -sfn "$ROOT" "$HOME/.steam/steam"
   # Behaves like the real client: on start it drops a library entry that has no

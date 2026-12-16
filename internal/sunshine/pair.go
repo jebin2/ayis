@@ -138,7 +138,7 @@ func (p Pairer) Pair(ctx context.Context, ip, user, pass string) bool {
 		f, _ := os.Open("/dev/urandom")
 		if f != nil {
 			_, _ = f.Read(b[:])
-			f.Close()
+			_ = f.Close()
 		}
 		pin = fmt.Sprintf("%04d", (int(b[0])<<8|int(b[1]))%10000)
 	}

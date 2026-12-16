@@ -53,14 +53,6 @@ func VerifyKey(ctx context.Context, keyID, secret, region string) (string, error
 	return aws.ToString(r.Account), nil
 }
 
-func (s Setter) say(kind, text string) {
-	if kind == "log" {
-		s.Out.Log(text)
-		return
-	}
-	s.Out.LogAs(kind, text)
-}
-
 func (s Setter) needAsk(what string) bool {
 	if s.Ask.CanAsk() {
 		return true
@@ -150,7 +142,7 @@ func setINI(path, section string, kvs [][2]string) error {
 		for sc.Scan() {
 			lines = append(lines, sc.Text())
 		}
-		f.Close()
+		_ = f.Close()
 	}
 	header := "[" + section + "]"
 	start, end := -1, len(lines)
@@ -209,13 +201,13 @@ func setINI(path, section string, kvs [][2]string) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if _, err := tmp.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {

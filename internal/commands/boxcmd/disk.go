@@ -243,7 +243,7 @@ func (d Deps) Disk(ctx context.Context, c DiskAPI, asJSON bool) int {
 	}
 	if asJSON {
 		b, _ := json.MarshalIndent(st, "", "  ")
-		fmt.Fprintf(d.Out.Stdout, "%s\n", b)
+		_, _ = fmt.Fprintf(d.Out.Stdout, "%s\n", b)
 		return 0
 	}
 	if !st.Running {

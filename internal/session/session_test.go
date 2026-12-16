@@ -71,7 +71,7 @@ func TestFileLocation(t *testing.T) {
 		{map[string]string{"TMPDIR": "/t"}, "/t/ayis-session-1000.pid"},
 		{map[string]string{}, "/tmp/ayis-session-1000.pid"},
 	} {
-		if got := File(get(c.env), 1000); filepath.ToSlash(got) != c.want && !(runtime.GOOS == "windows" && c.want == "/tmp/ayis-session-1000.pid") {
+		if got := File(get(c.env), 1000); filepath.ToSlash(got) != c.want && (runtime.GOOS != "windows" || c.want != "/tmp/ayis-session-1000.pid") {
 			t.Errorf("got %s want %s", got, c.want)
 		}
 	}

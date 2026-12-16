@@ -72,10 +72,9 @@ var unreachable = []string{"no such host", "connection refused", "i/o timeout", 
 // a refusal as a network blip would have someone waiting for it to clear.
 func Classify(err error) string {
 	low := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(low, "failed to refresh cached credentials") || strings.Contains(low, "nocredentialproviders") ||
+	if strings.Contains(low, "failed to refresh cached credentials") || strings.Contains(low, "nocredentialproviders") ||
 		strings.Contains(low, "unable to locate credentials") || strings.Contains(low, "no ec2 imds role") ||
-		strings.Contains(low, "you must specify a region"):
+		strings.Contains(low, "you must specify a region") {
 		return "no-key" // nothing was rejected: there is nothing here to reject
 	}
 	for _, s := range unreachable {
@@ -224,7 +223,7 @@ func CheckToken(ctx context.Context, client *http.Client, token string) (state, 
 	if err != nil {
 		return "unreachable", "000"
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	switch {
 	case resp.StatusCode/100 == 2:
 		return "ok", ""

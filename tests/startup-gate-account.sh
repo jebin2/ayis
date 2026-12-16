@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2154 # shared with lib/startup-gate-harness.sh
 # What the window asks for once the tools are there: the key, the tailnet, the alert address.
 # One of five files that were tests/startup-gate.sh; see lib/startup-gate-harness.sh.
 GATE_NAME=startup-gate-account
+# shellcheck source=tests/lib/startup-gate-harness.sh
 source "$(dirname "$0")/lib/startup-gate-harness.sh"
 
 echo "2. tools are there, the key is not"

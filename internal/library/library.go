@@ -144,12 +144,12 @@ func Orphans(objs []Object, apps []App) []Orphan {
 			continue
 		}
 		area, name := parts[2], parts[3]
-		switch {
-		case area == "common":
+		switch area {
+		case "common":
 			if !dirs[name] {
 				size["common/"+name] += o.Size
 			}
-		case area == "compatdata" || area == "shadercache":
+		case "compatdata", "shadercache":
 			if !ids[name] {
 				size[area+"/"+name] += o.Size
 			}

@@ -123,7 +123,7 @@ func (d Deps) relay(ctx context.Context, command string) error {
 	done := make(chan struct{})
 	go func() { d.Out.Relay(pr, "      "); close(done) }()
 	err := d.Box.Stream(ctx, pw, command)
-	pw.Close()
+	_ = pw.Close()
 	<-done
 	return err
 }
@@ -178,7 +178,7 @@ func (d Deps) said(err error) {
 		return
 	}
 	if s := strings.TrimRight(local.Stderr(err), "\n"); s != "" {
-		fmt.Fprintln(d.Out.Stderr, s)
+		_, _ = fmt.Fprintln(d.Out.Stderr, s)
 	}
 }
 

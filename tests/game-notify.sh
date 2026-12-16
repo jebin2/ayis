@@ -2,7 +2,7 @@
 # The phone hears when a game that was downloading is done - once - and says
 # nothing about games that were simply there.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 check() { if [[ $2 == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1));

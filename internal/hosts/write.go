@@ -56,13 +56,13 @@ func (s Store) write(change func(map[string]Record)) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if _, err := tmp.Write(b); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
@@ -90,8 +90,8 @@ func lock(path string) (func(), error) {
 	for {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err == nil {
-			f.Close()
-			return func() { os.Remove(path) }, nil
+			_ = f.Close()
+			return func() { _ = os.Remove(path) }, nil
 		}
 		// On Windows a lock file that another writer has just deleted is "access
 		// denied" until the delete lands, not "exists": it is the same busy lock.
@@ -100,7 +100,7 @@ func lock(path string) (func(), error) {
 			return nil, err
 		}
 		if st, err := os.Stat(path); err == nil && time.Since(st.ModTime()) > 30*time.Second {
-			os.Remove(path)
+			_ = os.Remove(path)
 			continue
 		}
 		if time.Now().After(deadline) {

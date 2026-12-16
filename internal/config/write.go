@@ -59,7 +59,7 @@ func rewrite(path, key string, value *string) error {
 				keep = append(keep, sc.Text())
 			}
 		}
-		f.Close()
+		_ = f.Close()
 	}
 	if value != nil {
 		keep = append(keep, key+"="+*value)
@@ -68,14 +68,14 @@ func rewrite(path, key string, value *string) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return err
 	}
 	if len(keep) > 0 {
 		if _, err := tmp.WriteString(strings.Join(keep, "\n") + "\n"); err != nil {
-			tmp.Close()
+			_ = tmp.Close()
 			return err
 		}
 	}
@@ -108,7 +108,7 @@ func (e *Env) rawFileValue(key string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	val := ""

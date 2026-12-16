@@ -32,7 +32,6 @@ type fakeDisk struct {
 	deleted     []string
 	detached    []string
 	launched    time.Time // the machine's launch time; zero leaves it unset
-	size        int32     // the size asked for
 }
 
 func (f *fakeDisk) DetachVolume(_ context.Context, in *ec2.DetachVolumeInput, _ ...func(*ec2.Options)) (*ec2.DetachVolumeOutput, error) {

@@ -9,7 +9,7 @@
 # proves it does not fire when it should not - a guard that always refuses is as
 # broken as one that never does.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 SRC=host/ayis-library
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
@@ -104,7 +104,7 @@ check "exits non-zero" "$rc" "1"
 contains "names the reason" "$out" "not a mountpoint"
 
 echo "5. an unconfigured bucket is an error, not a silent no-op"
-out=$(S5LOG="$T/s5.log" PATH="$T/bin:$PATH" AYIS_S3_BUCKET= AYIS_STATE_DIR="$T/state" \
+out=$(S5LOG="$T/s5.log" PATH="$T/bin:$PATH" AYIS_S3_BUCKET='' AYIS_STATE_DIR="$T/state" \
       AYIS_S5CMD="$T/bin/s5cmd" bash "$SRC" status 2>&1); rc=$?
 check "exits non-zero" "$rc" "1"
 contains "names what is missing" "$out" "no bucket configured"

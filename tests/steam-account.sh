@@ -14,7 +14,7 @@
 #   - the login is worth keeping on exactly the boots the GAME guards refuse:
 #     no games installed, or nothing restored this boot (cases 7 and 8)
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 SRC=host/ayis-library
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
@@ -78,7 +78,7 @@ run() {
 # A box with a signed-in Steam: the token, the remembered account, the machine
 # identity, per-user config, and 40 MB of cache that must NOT be archived.
 make_login() {
-  rm -rf "$T/home"
+  rm -rf "${T:?}/home"
   mkdir -p "$T/home/$SD/config/htmlcache" "$T/home/$SD/config/avatarcache" \
            "$T/home/$SD/userdata/12345678/config/librarycache" "$T/home/.steam"
   echo 'refresh_token_here' > "$T/home/$SD/config/config.vdf"
@@ -138,7 +138,7 @@ echo "3. a logged-OUT box does not overwrite a good saved login"
 reset; before=$(md5sum < "$T/remote/account.tgz")
 # The shape of the real 2026-09-14 failure: a signed-out Steam still writes a
 # large config.vdf, so "config.vdf is non-empty" is no evidence of a login.
-rm -rf "$T/home"; mkdir -p "$T/home/$SD/config" "$T/home/.steam"
+rm -rf "${T:?}/home"; mkdir -p "$T/home/$SD/config" "$T/home/.steam"
 head -c 21676 /dev/zero | tr '\0' 'x' > "$T/home/$SD/config/config.vdf"
 echo 'registry' > "$T/home/.steam/registry.vdf"
 printf '"MachineUserConfigStore"\n{\n}\n' > "$T/home/$SD/local.vdf"
@@ -147,7 +147,7 @@ contains "explains itself"     "$out" "not signed in"
 check    "archive is untouched" "$(md5sum < "$T/remote/account.tgz")" "$before"
 
 echo "4. pull restores it onto a fresh box"
-reset; rm -rf "$T/home"
+reset; rm -rf "${T:?}/home"
 out=$(run account pull)
 contains "says so"          "$out" "steam account: restored"
 check "token is back"       "$(cat "$T/home/$SD/config/config.vdf" 2>/dev/null)" "refresh_token_here"
@@ -189,7 +189,7 @@ check "live file intact"  "$(cat "$T/home/$SD/config/config.vdf")" "LIVE_SESSION
 echo "7b. a full restore brings the login back, not just a direct account pull"
 # The hook, not the function: dropping account_pull from cmd_pull left every
 # direct-call case green while a real boot came up logged out.
-reset; rm -rf "$T/home"; rm -rf "$T/scratch/steam"; mkdir -p "$T/scratch/steam/steamapps"
+reset; rm -rf "${T:?}/home"; rm -rf "$T/scratch/steam"; mkdir -p "$T/scratch/steam/steamapps"
 out=$(run pull --apps none)
 contains "the restore mentions it" "$out" "steam account: restored"
 check "and the token is on disk"   "$(cat "$T/home/$SD/config/config.vdf" 2>/dev/null)" "refresh_token_here"
@@ -221,7 +221,7 @@ contains "says it failed" "$out" "upload failed"
 lacks    "no false claim"  "$out" "steam account: archived"
 
 echo "11. pull on an empty archive explains, and does not fail the restore"
-reset; rm -f "$T/remote/account.tgz"; rm -rf "$T/home"
+reset; rm -f "$T/remote/account.tgz"; rm -rf "${T:?}/home"
 out=$(run account pull); rc=$?
 check    "exits clean" "$rc" "0"
 contains "explains"    "$out" "none archived yet"

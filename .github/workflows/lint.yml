@@ -1,9 +1,6 @@
 # Linters for every language in ayis (docs/plans/production-readiness.md, P0).
-#
-# A language whose findings are not all fixed yet is REPORT-ONLY: its job may fail
-# without failing the push. Once a language is clean its job loses
-# `continue-on-error` and blocks like the tests do - Python since P4. Configs: .golangci.yml,
-# app/eslint.config.mjs, ruff.toml. Nothing here touches AWS.
+# Every job blocks. Configs: .golangci.yml, app/eslint.config.mjs, ruff.toml.
+# Nothing here touches AWS.
 name: Lint
 
 on:
@@ -24,7 +21,6 @@ jobs:
     name: Go (golangci-lint)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -41,7 +37,6 @@ jobs:
     name: App (ESLint)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -77,7 +72,6 @@ jobs:
     name: Scripts (ShellCheck)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - run: pip install shellcheck-py==0.11.0.1

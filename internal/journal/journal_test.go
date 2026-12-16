@@ -41,8 +41,8 @@ func TestLinesCarryTheRunAndCommandAndAreRedacted(t *testing.T) {
 	j.Now = func() time.Time { return time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC) }
 	var screen bytes.Buffer
 	w := j.Tee(&screen)
-	fmt.Fprint(w, "==> building\nSunshine pass s3cr3tpass set\npart")
-	fmt.Fprint(w, "ial line\n")
+	_, _ = fmt.Fprint(w, "==> building\nSunshine pass s3cr3tpass set\npart")
+	_, _ = fmt.Fprint(w, "ial line\n")
 	j.Close()
 	b, _ := os.ReadFile(p)
 	want := "2026-11-22T18:00:00+00:00 run=ab12cd34 init | ==> building\n" +

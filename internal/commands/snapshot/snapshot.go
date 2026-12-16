@@ -119,7 +119,7 @@ func Run(ctx context.Context, env *config.Env, args []string, jsonFlag bool, out
 	}
 	if jsonFlag {
 		b, _ := json.Marshal(imgs)
-		fmt.Fprintf(out.Stdout, "%s\n", b)
+		_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 		return 0
 	}
 	us, _ := awscfg.New(ctx, "us-east-1")

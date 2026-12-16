@@ -116,7 +116,7 @@ func readCache(path string) []GPU {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var out []GPU
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {

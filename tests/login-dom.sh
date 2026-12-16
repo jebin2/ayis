@@ -11,7 +11,7 @@
 # they had deleted. Source greps cannot see which branch a painter takes; this
 # loads the real page and reads the text back out.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

@@ -17,7 +17,7 @@
 # Neither was caught because findRepo lived inside index.js, which cannot be
 # required without starting Electron. It is main/repo.js now, so this can.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 # shellcheck source=tests/lib/renderer.sh
 source tests/lib/renderer.sh
 T=$(mktemp -d); pass=0; fail=0

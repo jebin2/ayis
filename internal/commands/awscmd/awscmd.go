@@ -36,7 +36,7 @@ func Run(ctx context.Context, env *config.Env, args []string, jsonFlag bool, out
 	// The least-privilege IAM policy for the key ayis runs as. Asks AWS nothing.
 	if sub == "policy" {
 		b, _ := json.MarshalIndent(awspolicy.Document(), "", "  ")
-		fmt.Fprintln(out.Stdout, string(b))
+		_, _ = fmt.Fprintln(out.Stdout, string(b))
 		return 0
 	}
 	switch sub {
@@ -55,7 +55,7 @@ func Run(ctx context.Context, env *config.Env, args []string, jsonFlag bool, out
 	// Whether this computer ever played on AWS is a fact about its settings file.
 	if env.FileValue("GAME_REGION") == "" {
 		if jsonFlag {
-			fmt.Fprintln(out.Stdout, `{"connected": false, "items": []}`)
+			_, _ = fmt.Fprintln(out.Stdout, `{"connected": false, "items": []}`)
 		}
 		out.Log("AWS is not set up on this laptop - nothing to disconnect")
 		return 0
@@ -71,7 +71,7 @@ func Run(ctx context.Context, env *config.Env, args []string, jsonFlag bool, out
 		if jsonFlag {
 			return emitJSON(res, out)
 		}
-		fmt.Fprint(out.Stdout, inventory.Show(res))
+		_, _ = fmt.Fprint(out.Stdout, inventory.Show(res))
 		return 0
 	}
 	d, err := newDisconnector(ctx, env, inv, out)
@@ -84,7 +84,7 @@ func Run(ctx context.Context, env *config.Env, args []string, jsonFlag bool, out
 
 func emitJSON(v any, out *output.Out) int {
 	b, _ := json.MarshalIndent(v, "", "  ")
-	fmt.Fprintf(out.Stdout, "%s\n", b)
+	_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 	return 0
 }
 

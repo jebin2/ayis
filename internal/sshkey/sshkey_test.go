@@ -22,10 +22,9 @@ import (
 )
 
 type fake struct {
-	fp       string
-	err      error
-	boxes    int
-	describe int
+	fp    string
+	err   error
+	boxes int
 }
 
 func (f *fake) DescribeKeyPairs(context.Context, *ec2.DescribeKeyPairsInput, ...func(*ec2.Options)) (*ec2.DescribeKeyPairsOutput, error) {

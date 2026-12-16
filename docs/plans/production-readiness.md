@@ -513,11 +513,10 @@ Each needs the owner, or money spent on a live test:
 2. **One live session** proves three exits at once: a fresh IAM user with only `ayis aws policy`
    runs `init -> open -> destroy` (P6); one run id followed end to end (P7); the watchdog
    redeployed with this version's code (P4, P9).
-3. **The next real tag** proves the release needs nothing by hand but Publish (P9).
+3. **The release pipeline** was proven end to end on `v0.1.0-beta.8` and `v0.1.0-beta.9` (P9).
 4. **Coverage** is 66.8% overall (65.9% before P4-P9; the plan aimed at 75%); `local`, `limitscmd`, `cmd/ayis` and
    other commands are the thin ones (P0, P5).
-5. **Report-only linters**: Go (errcheck and others), ShellCheck and a few JS warnings have old
-   findings; each blocks once clean (P0). `tests/app.sh` still has ~300 source-text checks to turn
+5. **Linters and app tests**: Go (`golangci-lint`), JavaScript (`ESLint`), Python (`Ruff`, `mypy --strict`) and shell (`ShellCheck`) are all clean and blocking in CI (P0). `tests/app.sh` still has ~300 source-text checks to turn
    into behaviour tests (P3).
 6. Not measured: the app's memory after an hour, and a stopped machine's restart to playable (P8).
 

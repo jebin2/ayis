@@ -6,7 +6,7 @@
 # bill charging S3 every day - because the games sat in a bucket ayis was not
 # looking at. Fed the shape `ayis cost --json` answers, read back as shown.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"

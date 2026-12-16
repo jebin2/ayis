@@ -66,11 +66,14 @@ verify() {  # verify <description> <command...>
 }
 
 USER_NAME="__AYIS_USER__"
+# shellcheck disable=SC2034 # used by later bootstrap.d scripts
 TS_AUTHKEY="__TS_AUTHKEY__"
+# shellcheck disable=SC2034 # used by later bootstrap.d scripts
 TS_HOST="__TS_HOST__"
 AYIS_TARGET="__AYIS_TARGET__"     # aws | host
 FAMILY="__AYIS_FAMILY__"        # ubuntu | debian | arch | fedora
 USER_HOME=$(getent passwd "$USER_NAME" | cut -d: -f6); USER_HOME=${USER_HOME:-/home/$USER_NAME}
+# shellcheck disable=SC2034 # used by later bootstrap.d scripts
 USER_UID=$(id -u "$USER_NAME" 2>/dev/null || echo 1000)
 
 # The AWS box's own steps, never a machine of yours.

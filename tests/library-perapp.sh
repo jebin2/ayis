@@ -10,7 +10,7 @@
 # The central assertion here is therefore a NEGATIVE one: pushing game A must
 # issue no delete that could reach game B.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 SRC=host/ayis-library
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT

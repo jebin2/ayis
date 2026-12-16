@@ -26,13 +26,13 @@ func (c *Checker) secret(id, prompt string, re *regexp.Regexp, what string, opti
 			if optional {
 				return "", true
 			}
-			fmt.Fprintln(c.Ask.Prompts, "    nothing arrived - paste with Ctrl+Shift+V (or right-click, Paste), then press Enter")
+			_, _ = fmt.Fprintln(c.Ask.Prompts, "    nothing arrived - paste with Ctrl+Shift+V (or right-click, Paste), then press Enter")
 			continue
 		}
 		if re.MatchString(v) {
 			return v, true
 		}
-		fmt.Fprintf(c.Ask.Prompts, "    that is not a %s - check you copied all of it, and paste again\n", what)
+		_, _ = fmt.Fprintf(c.Ask.Prompts, "    that is not a %s - check you copied all of it, and paste again\n", what)
 	}
 	return "", false
 }
@@ -49,7 +49,7 @@ func (c *Checker) number(key, def string, min int, prompt string) bool {
 		if n, err := strconv.Atoi(v); err == nil && n >= min {
 			return c.Env.Set(key, strconv.Itoa(n)) == nil
 		}
-		fmt.Fprintf(c.Ask.Prompts, "    a whole number, at least %d - try again\n", min)
+		_, _ = fmt.Fprintf(c.Ask.Prompts, "    a whole number, at least %d - try again\n", min)
 	}
 	return false
 }

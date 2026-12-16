@@ -6,7 +6,7 @@
 # Everything here is fed the way `ayis watcher --json` and `ayis config --json`
 # answer, and read back as the person sees it.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 export HOME="$T"
@@ -325,7 +325,7 @@ echo "4. a running machine with things wrong says each one, in red, on top"
 contains "a count, not all"              "$(row 'BAD HEAD')" "Machine running · 1 of 3 safeguards on"
 contains "the AWS check is off"          "$(row 'BAD WARN')" "AWS auto-stop is disabled"
 contains "the machine's check is off"    "$(row 'BAD WARN')" "The machine's own check is off"
-contains "the wrong shutdown"            "$(row 'BAD WARN')" "Shutdown behavior is "stop"; expected "delete"."
+contains "the wrong shutdown"            "$(row 'BAD WARN')" "Shutdown behavior is stop; expected delete."
 contains "no spending alert"             "$(row 'BAD WARN')" "No budget alert set in AWS"
 check    "nothing built yet: no red banner" "$(row 'FRESH WARN')" "FRESH WARN | hidden"
 contains "  AWS auto-stop turns on when you build" "$(row 'FRESH NET3')" "Turns on when you build"

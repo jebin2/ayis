@@ -75,7 +75,7 @@ func Running(path string, p Probe) (Lock, bool) {
 		return Lock{}, false
 	}
 	args, ok := p.Args(pid)
-	if !ok || !(strings.Contains(args, "ayis") || strings.Contains(args, "game")) {
+	if !ok || (!strings.Contains(args, "ayis") && !strings.Contains(args, "game")) {
 		return Lock{}, false // the pid was reused
 	}
 	l := Lock{PID: pid}

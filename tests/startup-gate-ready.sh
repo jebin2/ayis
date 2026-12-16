@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2154 # shared with lib/startup-gate-harness.sh
 # The prerequisites pass: the reads that need AWS, and the first scan.
 # One of five files that were tests/startup-gate.sh; see lib/startup-gate-harness.sh.
 GATE_NAME=startup-gate-ready
+# shellcheck source=tests/lib/startup-gate-harness.sh
 source "$(dirname "$0")/lib/startup-gate-harness.sh"
 
 echo "4. the prerequisites pass: the reads that need AWS go at once"

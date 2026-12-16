@@ -100,7 +100,7 @@ func run(ctx context.Context, args []string, lookup config.Lookup, stdout, stder
 			overrides[key] = args[1]
 			args = args[2:]
 		case "--version":
-			fmt.Fprintf(stdout, "ayis %s\nevents %d\n", buildVersion(), contract.EventsVersion)
+			_, _ = fmt.Fprintf(stdout, "ayis %s\nevents %d\n", buildVersion(), contract.EventsVersion)
 			return 0
 		case "--contract":
 			b, err := contract.JSON()
@@ -108,7 +108,7 @@ func run(ctx context.Context, args []string, lookup config.Lookup, stdout, stder
 				out.Fail(err)
 				return 1
 			}
-			fmt.Fprintf(stdout, "%s\n", b)
+			_, _ = fmt.Fprintf(stdout, "%s\n", b)
 			return 0
 		case "-h", "--help":
 			args = []string{"help"}

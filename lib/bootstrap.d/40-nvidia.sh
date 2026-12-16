@@ -127,6 +127,7 @@ if aws_box || { [[ -n $(nvidia_card) ]] && ! nvidia_driver_installed; }; then
     *) echo ">>> FAILED: this NVIDIA card has no driver, and ayis installs one only on Ubuntu, Debian or Arch"
        exit 1 ;;
   esac
+  # shellcheck disable=SC2034 # read by 99-finish.sh
   NVIDIA_ADDED=1
 fi
 

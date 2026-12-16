@@ -6,7 +6,6 @@ package provision
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -16,7 +15,6 @@ import (
 	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
-	"github.com/aws/smithy-go"
 
 	"github.com/jebin2/ayis/internal/bucket"
 )
@@ -93,14 +91,6 @@ func (l Library) Bucket() string {
 		return l.Named
 	}
 	return bucket.Name(l.Account, l.Host, l.Region)
-}
-
-func code(err error) string {
-	var ae smithy.APIError
-	if errors.As(err, &ae) {
-		return ae.ErrorCode()
-	}
-	return ""
 }
 
 // Ensure makes the bucket, the role, its policy and the profile, and returns the

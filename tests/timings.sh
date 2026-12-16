@@ -4,7 +4,7 @@
 # Runs the shipped code: the function from 00-header.sh and the summary from
 # 99-finish.sh are lifted out, with the log pointed at a temp file.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 T=$(mktemp -d); pass=0; fail=0
 trap 'rm -rf "$T"' EXIT
 contains() { if [[ $2 == *"$3"* ]]; then echo "  ok   $1"; pass=$((pass+1));

@@ -71,7 +71,7 @@ func Run(ctx context.Context, env *config.Env, args []string, out *output.Out) i
 			out.Fail(err)
 			return 1
 		}
-		fmt.Fprintf(out.Stdout, "%s\n", b)
+		_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 		return 0
 	}
 	out.Report("Games", Render(ParseBox(string(raw)), archived))
@@ -106,6 +106,6 @@ func runVolume(ctx context.Context, env *config.Env, args []string, out *output.
 	us, _ := awscfg.New(ctx, "us-east-1")
 	rates := pricing.Load(ctx, pricing.Options{Getenv: env.Get,
 		Source: pricing.AWSSource{API: pricing.SDKProducts{Client: awspricing.NewFromConfig(us)}}}, env.Region())
-	fmt.Fprint(out.Stdout, ShowVolume(v, rates.EBSGBMonth, rates.INRPerUSD))
+	_, _ = fmt.Fprint(out.Stdout, ShowVolume(v, rates.EBSGBMonth, rates.INRPerUSD))
 	return 0
 }

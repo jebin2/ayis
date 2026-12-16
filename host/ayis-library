@@ -44,6 +44,7 @@ if [[ -r $CONF ]]; then
   while IFS='=' read -r _k _; do
     [[ $_k =~ ^[A-Z_][A-Z0-9_]*$ && -n ${!_k+x} ]] && _caller[$_k]=${!_k}
   done < "$CONF"
+  # shellcheck source=/dev/null
   . "$CONF"
   for _k in "${!_caller[@]}"; do printf -v "$_k" '%s' "${_caller[$_k]}"; done
   unset _caller _k
@@ -522,7 +523,7 @@ account_push() {
       log "steam account: asking Steam to exit so the login file settles"
       steam -shutdown >/dev/null 2>&1 || true
       local i
-      for i in $(seq 1 20); do steam_running || break; sleep 1; done
+      for ((i = 0; i < 20; i++)); do steam_running || break; sleep 1; done
     fi
     steam_running && log "steam account: Steam is still running - archiving the file as it stands"
   fi

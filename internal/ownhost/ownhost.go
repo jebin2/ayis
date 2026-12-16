@@ -118,8 +118,8 @@ func (c Conn) EnsureKey(ctx context.Context) error {
 			}
 		}
 	}
-	os.Remove(c.Key)
-	os.Remove(c.Key + ".pub")
+	_ = os.Remove(c.Key)
+	_ = os.Remove(c.Key + ".pub")
 	if err := os.MkdirAll(filepath.Dir(c.Key), 0o700); err != nil {
 		return err
 	}
@@ -233,10 +233,17 @@ func (c Conn) InstallKey(ctx context.Context, target, password string) int {
 	if err != nil {
 		return 1
 	}
-	defer os.Remove(f.Name())
-	f.WriteString("#!/bin/sh\nprintf \"%s\\n\" \"$AYIS_SSH_PASSWORD\"\n")
-	f.Close()
-	os.Chmod(f.Name(), 0o700)
+	defer func() { _ = os.Remove(f.Name()) }()
+	if _, err := f.WriteString("#!/bin/sh\nprintf \"%s\\n\" \"$AYIS_SSH_PASSWORD\"\n"); err != nil {
+		_ = f.Close()
+		return 1
+	}
+	if err := f.Close(); err != nil {
+		return 1
+	}
+	if err := os.Chmod(f.Name(), 0o700); err != nil {
+		return 1
+	}
 	display := os.Getenv("DISPLAY")
 	if display == "" {
 		display = ":0"

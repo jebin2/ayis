@@ -3,7 +3,7 @@
 # during the build on a virtual screen, not held up by the game restore, and
 # stopped short of everything that needs the desktop or the restored games.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 pass=0; fail=0
 check()    { if [[ $2 == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1));
              else echo "  FAIL $1: got '$2' want '$3'"; fail=$((fail+1)); fi; }

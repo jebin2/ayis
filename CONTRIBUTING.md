@@ -38,8 +38,7 @@ the code to - AWS round trips, package size - are in [docs/performance.md](docs/
 
     golangci-lint run ./...  &&  (cd app && npx eslint .)  &&  ruff check  &&  mypy --strict --ignore-missing-imports lambda/ayis_watchdog
 
-Python is clean and blocks CI; Go, JavaScript and shell report their findings while the old ones are
-fixed - new code should add none.
+All four linters (Go, JavaScript, Python and shell) are clean and block CI.
 
 ## Change
 

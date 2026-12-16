@@ -9,7 +9,7 @@
 # Tailscale is what makes a box debuggable. It goes first, and the stages before
 # it must be the ones that cannot plausibly fail on a third party.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 pass=0; fail=0
 check() { if [[ $2 == "$3" ]]; then echo "  ok   $1"; pass=$((pass+1));
           else echo "  FAIL $1: got '$2' want '$3'"; fail=$((fail+1)); fi; }
@@ -44,29 +44,28 @@ fi
 echo "2. the library stage does not abort the build"
 # Its verifies are reported, never fatal: no mirror is a bad day, an unreachable
 # GPU instance is one you can only kill from the AWS console.
-lib=lib/bootstrap.d/*-library.sh
+lib=(lib/bootstrap.d/*-library.sh)
 # A bare verify is one WITHOUT `|| true`. The first version of this check used
 # `^verify .*[^)]$`, which matches the guarded lines too - they end in "true" -
 # so it reported 4 unguarded verifies in a file that had none.
-bare=$(grep -E '^verify ' $lib 2>/dev/null | grep -vc '|| true' || true)
-guarded=$(grep -cE '^verify .*\|\| true$' $lib 2>/dev/null || true)
+bare=$(grep -E '^verify ' "${lib[@]}" 2>/dev/null | grep -vc '|| true' || true)
+guarded=$(grep -cE '^verify .*\|\| true$' "${lib[@]}" 2>/dev/null || true)
 check "every verify is guarded" "${bare:-0}" "0"
 if [[ ${guarded:-0} -ge 3 ]]; then echo "  ok   $guarded guarded verifies"; pass=$((pass+1));
 else echo "  FAIL expected several guarded verifies, found ${guarded:-0}"; fail=$((fail+1)); fi
 
 echo "3. the watchdog stage tolerates a failed download too"
-wd=lib/bootstrap.d/*-watchdog.sh
-if grep -q 'the box is still reachable' $wd 2>/dev/null; then
+wd=(lib/bootstrap.d/*-watchdog.sh)
+if grep -q 'the box is still reachable' "${wd[@]}" 2>/dev/null; then
   echo "  ok   host-bundle failure is non-fatal"; pass=$((pass+1))
 else
   echo "  FAIL a failed host-bundle download can still abort the build"; fail=$((fail+1))
 fi
 
 echo "4. third-party downloads retry rather than dying on one bad response"
-for f in host/install-library.sh; do
-  if grep -qE 'curl[^|]*--retry' "$f"; then echo "  ok   $(basename "$f") retries"; pass=$((pass+1));
-  else echo "  FAIL $(basename "$f") fetches without --retry"; fail=$((fail+1)); fi
-done
+f=host/install-library.sh
+if grep -qE 'curl[^|]*--retry' "$f"; then echo "  ok   $(basename "$f") retries"; pass=$((pass+1));
+else echo "  FAIL $(basename "$f") fetches without --retry"; fail=$((fail+1)); fi
 
 echo "5. needrestart is told never to restart the library units"
 # apt's needrestart restarted ayis-library-restore mid-download during the NVIDIA

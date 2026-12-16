@@ -25,7 +25,6 @@ type fakeS3 struct {
 	lists    map[string][]Object       // bucket|prefix -> listing
 	failGet  map[string]error
 	failList map[string]error
-	listing  []string
 }
 
 func (f *fakeS3) Get(_ context.Context, b, _, key string) ([]byte, error) {

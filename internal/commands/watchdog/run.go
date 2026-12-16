@@ -149,7 +149,7 @@ func Logs(ctx context.Context, r *wd.Reader, watch bool, w interface{ Write([]by
 				continue
 			}
 			seen[key] = true
-			fmt.Fprintf(w, "%s %s\n", time.UnixMilli(e.MS).UTC().Format("2006-01-02T15:04:05"), strings.TrimRight(e.Msg, "\n"))
+			_, _ = fmt.Fprintf(w, "%s %s\n", time.UnixMilli(e.MS).UTC().Format("2006-01-02T15:04:05"), strings.TrimRight(e.Msg, "\n"))
 			if t := time.UnixMilli(e.MS); t.After(since) {
 				since = t
 			}

@@ -52,7 +52,7 @@ func Run(ctx context.Context, env *config.Env, get config.Lookup, args []string,
 		s := q.Read(ctx)
 		if jsonFlag {
 			b, _ := json.MarshalIndent(s, "", "  ")
-			fmt.Fprintf(out.Stdout, "%s\n", b)
+			_, _ = fmt.Fprintf(out.Stdout, "%s\n", b)
 			return 0
 		}
 		out.Say("gpu quota in " + region)
@@ -94,7 +94,7 @@ func Run(ctx context.Context, env *config.Env, get config.Lookup, args []string,
 				}
 			}
 		}
-		fmt.Fprint(out.Stdout, AppealText(f))
+		_, _ = fmt.Fprint(out.Stdout, AppealText(f))
 		return 0
 	}
 }

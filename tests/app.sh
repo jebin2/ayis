@@ -5,7 +5,7 @@
 # of truth and the scripts stop being the one that matters. These checks are
 # cheap and they are the reason that rule holds.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 # shellcheck source=tests/lib/renderer.sh
 source tests/lib/renderer.sh
 pass=0; fail=0
@@ -722,8 +722,9 @@ contains "  and it runs these checks first" "$(cat .github/workflows/desktop-rel
 # not need - and the notes are the only instructions a downloader ever sees.
 contains "  the release says ayis is included" \
          "$(cat .github/workflows/desktop-release.yml .github/release-body.md)" "travels with the app"
+# shellcheck disable=SC2088 # asserts the literal docs string
 contains "  and where settings go instead"  \
-         "$(cat .github/workflows/desktop-release.yml .github/release-body.md)" "~/.config/ayis/.env"
+         "$(cat .github/workflows/desktop-release.yml .github/release-body.md)" '~/.config/ayis/.env'
 lacks    "  not that a checkout is required" \
          "$(cat .github/workflows/desktop-release.yml .github/release-body.md)" "This app needs the repo"
 # Three platforms, each with its own ayis: the program is named for the system it is
