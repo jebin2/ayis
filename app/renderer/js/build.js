@@ -1288,9 +1288,18 @@ function buildLine(event) {
   paintRun();
 }
 
-window.ayis.onEvent(({ id, event }) => {
+// Events can arrive before window.ayis.run() resolves in the renderer (fast local
+// commands or spawn errors). Buffer them by id and replay once jobs.set runs.
+const earlyEvents = new Map();
+
+function handleAyisEvent(id, event) {
   const job = jobs.get(id);
-  if (!job) return;
+  if (!job) {
+    let q = earlyEvents.get(id);
+    if (!q) { q = []; earlyEvents.set(id, q); }
+    q.push(event);
+    return;
+  }
   // An error comes with what to do about it (internal/fault): said after its
   // words, as the CLI says it on the next line.
   if (event.t === 'error' && event.text && event.hint) event = { ...event, text: event.text + ' ' + event.hint };
@@ -1435,7 +1444,9 @@ window.ayis.onEvent(({ id, event }) => {
     if (job.resolve) job.resolve(job.wantRc ? { rc: event.rc, err: job.collected || '' }
                                  : job.capture ? job.out.join('\n') : undefined);
   }
-});
+}
+
+window.ayis.onEvent(({ id, event }) => handleAyisEvent(id, event));
 
 // `group` names a run by what started it rather than by what it is: one click on
 // Refresh is several reads, and naming them each made the Build screen offer to
@@ -1449,26 +1460,32 @@ function runAyis(args, { panel, age, json, env, collect, capture, wantRc, onStar
       const why = `Waiting for ${ayisName(res.args)} to finish.`;
       if (collect) $(collect).textContent = why + '\n';
       if (panel) $(panel).textContent = why;
-      // A step's read-back that never ran must not hold the step - and the
-      // add dialog's Close with it - waiting for it for good.
-      if (json && onbVerifying && onbPending.delete(json) && !onbPending.size) onbVerified();
       // A READ that was turned away is not an answer: nothing records it as
       // failed, so its row sat on "checking..." for ever. It is asked again the
-      // moment the task in its way ends.
+      // moment the task in its way ends. Keep onbPending intact while retrying so
+      // onboarding does not declare failure against stale state.
       if (json && !wantRc && jobs.size) {
         await new Promise(wake => jobEnded.push(wake));
         return resolve(runAyis(args, { panel, age, json, env, collect, capture, wantRc, onStart, onStep, group, aside }));
       }
+      // A step's read-back that never ran must not hold the step - and the
+      // add dialog's Close with it - waiting for it for good.
+      if (json && onbVerifying && onbPending.delete(json) && !onbPending.size) onbVerified();
       if (json && !wantRc) { readFailures.set(json, why); updateHeader(); }   // never a silent "checking"
       return resolve(wantRc ? { rc: null, err: why } : undefined);
     }
     jobs.set(res.id, { cmd: args, view, panel, age, json, collect, capture, wantRc, onStep, group, aside,
                       // ayis's verdict, not a second guess at it.
-                      write: !!res.write,
+                      write: !!res.write, runId: res.runId || '',
                       out: [], collected: '', resolve });
     if (onStart) onStart(res.id);
     if (res.write) note(`${ayisName(args)} started`, 'text-primary');
     updateHeader();
     if (panel) $(panel).textContent = 'Running…';
+    const queued = earlyEvents.get(res.id);
+    if (queued) {
+      earlyEvents.delete(res.id);
+      for (const ev of queued) handleAyisEvent(res.id, ev);
+    }
   });
 }

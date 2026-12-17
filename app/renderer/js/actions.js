@@ -802,6 +802,7 @@ const play = async () => {
   // until Moonlight appeared. The run starts when the reads in flight land.
   restoreShow(pick);
   await readsSettled();   // the machine's own command runs alone: not while a read is still landing
+  if (!restoreUi || restoreUi.finished) return;
   return playWith(pick);
 };
 $('d-open').onclick = play;

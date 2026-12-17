@@ -86,7 +86,43 @@ const runsAlone = raw => {
 const isReadOnly = raw => !runsAlone(raw);
 
 const jobs = new Map();          // id -> { id, args, child, readOnly }
-const anyMutating = () => [...jobs.values()].some(j => !j.readOnly);
+
+// Redact anything shaped like a secret before it reaches any app log file,
+// matching internal/journal.Redact.
+const SECRET_KEYS = new Set(['TAILSCALE_API_KEY', 'TS_AUTHKEY', 'SUNSHINE_PASS', 'GAME_NTFY_TOKEN', 'GAME_NTFY_URL']);
+function redactArgs(args) {
+  const out = [...args];
+  for (let i = 0; i + 2 < out.length; i++) {
+    if (out[i] === 'set' && SECRET_KEYS.has(out[i + 1])) out[i + 2] = '[redacted]';
+  }
+  return out.map(redactText);
+}
+function redactText(s) {
+  if (typeof s !== 'string' || !s) return s;
+  return s
+    .replace(/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, '[redacted]')
+    .replace(/(aws_secret_access_key|secret[_ ]?key)(["':= ]+)[A-Za-z0-9/+=]{40}/gi, '$1$2[redacted]')
+    .replace(/tskey-[A-Za-z0-9-]{6,}/g, '[redacted]')
+    .replace(/\btk_[A-Za-z0-9]{10,}/g, '[redacted]')
+    .replace(/(Authorization:?\s*Bearer\s+)\S+/gi, '$1[redacted]')
+    .replace(/(ntfy\.sh\/)[A-Za-z0-9_-]+/g, '$1[redacted]')
+    .replace(/\b(password|passwd|pass)(["':= ]+)[^\s"',]+/gi, '$1$2[redacted]');
+}
+
+function appErrorLog(tag, detail) {
+  const fs = require('node:fs');
+  const msg = redactText(`${tag}: ${detail}`);
+  console.error('ayis:', msg);
+  try {
+    const dir = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'app-errors.log');
+    try {
+      if (fs.statSync(file).size > 2 * 1024 * 1024) fs.renameSync(file, file + '.1');
+    } catch { /* not there yet */ }
+    fs.appendFileSync(file, `${new Date().toISOString()}  ${msg}\n`, { mode: 0o600 });
+  } catch { /* logging must never crash the app */ }
+}
 
 // Commands that make sense WHILE a game is being played, and so are not held up
 // by the session that runs alone: more room is wanted mid-game as often as
@@ -110,19 +146,31 @@ function runLog(args, runId) {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const name = `${stamp}-${verb(args).slice(0, 2).join('-') || 'run'}.log`;
     fd = fs.openSync(path.join(dir, name), 'a', 0o600);
-    fs.writeSync(fd, `ayis ${args.join(' ')}  (run ${runId}: ayis log --run ${runId})\n`);
-    const old = fs.readdirSync(dir).filter(f => f.endsWith('.log')).sort();
+    fs.writeSync(fd, `ayis ${redactArgs(args).join(' ')}  (run ${runId}: ayis log --run ${runId})\n`);
+    const old = fs.readdirSync(dir).filter(f => f.endsWith('.log') && f !== 'app-errors.log').sort();
     for (const f of old.slice(0, Math.max(0, old.length - 40))) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* in use */ } }
   } catch { return null; }
   return event => {
     if (fd === null) return;
     try {
       const t = new Date().toTimeString().slice(0, 8) + '.' + String(new Date().getMilliseconds()).padStart(3, '0');
-      const words = [event.t, event.id, event.state, event.kind, event.text, event.rc != null ? `rc=${event.rc}` : '']
+      const extra = [
+        event.class ? `class=${event.class}` : '',
+        event.code ? `code=${event.code}` : '',
+        event.title ? `title=${event.title}` : '',
+        event.got != null && event.of != null ? `${event.got}/${event.of}` : '',
+        event.secs != null ? `${event.secs}s` : '',
+        event.hint ? `hint=${event.hint}` : '',
+        event.said ? `said=${event.said}` : '',
+      ].filter(Boolean);
+      const words = [event.t, event.id, event.state, event.kind, event.text, ...extra, event.rc != null ? `rc=${event.rc}` : '']
         .filter(x => x !== undefined && x !== '').join(' ');
-      fs.writeSync(fd, `${t}  ${words}\n`);
+      fs.writeSync(fd, `${t}  ${redactText(words)}\n`);
       if (event.t === 'exit') { fs.closeSync(fd); fd = null; }
-    } catch { fd = null; }
+    } catch {
+      try { fs.closeSync(fd); } catch { /* already closed */ }
+      fd = null;
+    }
   };
 }
 
@@ -140,26 +188,37 @@ function readLog(id, args) {
       fs.mkdirSync(dir, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       readsFd = fs.openSync(path.join(dir, `${stamp}-reads.log`), 'a', 0o600);
+      const old = fs.readdirSync(dir).filter(f => f.endsWith('.log') && f !== 'app-errors.log').sort();
+      for (const f of old.slice(0, Math.max(0, old.length - 40))) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* in use */ } }
     } catch { readsFd = null; }
   }
   if (readsFd === null) return null;
   const name = `#${id} ${verb(args).slice(0, 2).join(' ')}`;
   const line = text => {
+    if (readsFd === null) return;
     try {
       const t = new Date().toTimeString().slice(0, 8) + '.' + String(new Date().getMilliseconds()).padStart(3, '0');
-      fs.writeSync(readsFd, `${t}  ${name}  ${text}\n`);
+      fs.writeSync(readsFd, `${t}  ${name}  ${redactText(text)}\n`);
     } catch { /* a log is never worth failing a read */ }
   };
-  line(`start: ayis ${args.join(' ')}`);
+  line(`start: ayis ${redactArgs(args).join(' ')}`);
   return event => {
     if (event.t === 'exit') line(`exit rc=${event.rc}`);
-    else if (event.t === 'error' || (event.t === 'line' && event.kind === 'fail')) line(`${event.t}: ${event.text || ''}`);
+    else if (event.t === 'error' || (event.t === 'line' && event.kind === 'fail')) {
+      const hint = event.hint ? ` (${event.hint})` : '';
+      line(`${event.t}: ${event.text || ''}${hint}`);
+    }
   };
 }
 
+const isSession = raw => {
+  const v = verb(raw);
+  return v[0] === 'open' || (v[0] === 'host' && v[1] === 'open');
+};
+
 function startJob(args, env = {}) {
   const readOnly = isReadOnly(args);
-  const waitsFor = j => !(beside(args) && verb(j.args)[0] === 'open');
+  const waitsFor = j => !(beside(args) && isSession(j.args));
   // A mutating command waits for everything; a read-only one only waits for a
   // mutating command to finish.
   const blocker = readOnly
@@ -271,11 +330,13 @@ function createWindow() {
   // anyway and say why.
   setTimeout(() => {
     if (win && !win.isDestroyed() && !win.isVisible()) {
-      console.error('ayis: the page has not painted after 5 s; showing the window anyway');
+      appErrorLog('window', 'the page has not painted after 5 s; showing the window anyway');
       win.show();
     }
   }, 5000);
-  win.webContents.on('render-process-gone', (_e, d) => console.error('ayis: the page stopped:', d.reason, d.exitCode));
+  win.webContents.on('render-process-gone', (_e, d) => {
+    appErrorLog('render-process-gone', `${d.reason} (exit ${d.exitCode})`);
+  });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   // A viewer of local files: nothing here should ever navigate to the web.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -297,7 +358,13 @@ if (process.env.AYIS_GPU !== '1') app.disableHardwareAcceleration();
 // Electron's default menu offers nothing here except ways to confuse.
 Menu.setApplicationMenu(null);
 
-app.on('child-process-gone', (_e, d) => console.error('ayis:', d.type, 'process stopped:', d.reason, d.exitCode));
+app.on('child-process-gone', (_e, d) => appErrorLog('child-process-gone', `${d.type} ${d.reason} (exit ${d.exitCode})`));
+app.on('will-quit', () => {
+  if (readsFd !== null && readsFd !== undefined) {
+    try { require('node:fs').closeSync(readsFd); } catch { /* already closed */ }
+    readsFd = null;
+  }
+});
 app.whenReady().then(() => { loadContract(); createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
@@ -312,12 +379,14 @@ app.on('before-quit', e => {
   // going when the app was opened again.
   if (!risky.length) { for (const j of jobs.values()) interrupt(j.child); jobs.clear(); return; }
   e.preventDefault();
-  const choice = dialog.showMessageBoxSync(win, {
+  const parent = win && !win.isDestroyed() ? win : undefined;
+  const opts = {
     type: 'warning',
     buttons: ['Wait', 'Stop it and quit'],
     defaultId: 0,
     message: `"ayis ${risky[0].args.join(' ')}" is still running.`,
     detail: 'Stopping a run that is uploading your games can lose whatever it had not sent yet.',
-  });
-  if (choice === 1) { risky.forEach(j => interrupt(j.child)); jobs.clear(); app.quit(); }
+  };
+  const choice = parent ? dialog.showMessageBoxSync(parent, opts) : dialog.showMessageBoxSync(opts);
+  if (choice === 1) { for (const j of jobs.values()) interrupt(j.child); jobs.clear(); app.quit(); }
 });

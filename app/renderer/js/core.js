@@ -361,6 +361,8 @@ function askConfirm({ title, body, yes = 'Continue', no = 'Cancel', danger = fal
     const input = $('confirm-word');
     $('confirm-word-row').hidden = !word;
     input.value = '';
+    input.oninput = null;
+    input.onkeydown = null;
     btn.disabled = !!word;
     if (word) {
       $('confirm-word-label').textContent = `Type ${word} to confirm`;
@@ -369,6 +371,9 @@ function askConfirm({ title, body, yes = 'Continue', no = 'Cancel', danger = fal
       input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!btn.disabled) btn.click(); } };
     }
     const dlg = $('confirm');
+    if (dlg.open) dlg.close('');
+    dlg.returnValue = '';
+    dlg.oncancel = () => { dlg.returnValue = ''; };
     dlg.onclose = () => resolve(dlg.returnValue === 'yes');
     dlg.showModal();
     if (word) input.focus();

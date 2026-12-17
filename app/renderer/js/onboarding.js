@@ -204,6 +204,10 @@ async function runInPipeline(key, args, status, started) {
     onbQueued = false;
     $('onb-live-' + key).textContent = status || 'Starting…';
   }
+  // Set verifying state BEFORE runAyis so fast re-reads kicked off by afterWrite
+  // during exit cannot race ahead of onbPending initialization.
+  onbVerifying = key;
+  onbPending = new Set(ONB_REREAD[key] || []);
   const { rc, err } = await runAyis(args, { collect: onbLogId(key), wantRc: true,
                                           onStart: id => { onbJob = id; if (started) started(); } });
   onbJob = null;
@@ -211,12 +215,13 @@ async function runInPipeline(key, args, status, started) {
   onbWaiting = false;
   $('onb-link-' + key).hidden = true;
   $('onb-live-' + key).hidden = true;
-  // Done, not yet judged: the sweep keeps going until the re-read lands.
-  if (rc === 0) {
-    onbVerifying = key;
-    onbPending = new Set(ONB_REREAD[key] || []);
+  if (rc !== 0) {
+    onbVerifying = null;
+    onbPending.clear();
+    $('onb-prog-' + key).hidden = true;
+  } else if (onbVerifying === key && !onbPending.size) {
+    onbVerified();
   }
-  else $('onb-prog-' + key).hidden = true;
   if (rc !== 0) {
     onbNote = rc === null ? (err || 'Another task is running.')
       : rc === 130 ? 'Stopped.'

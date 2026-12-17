@@ -35,7 +35,26 @@ function run({ repo, args, onEvent, env = {} }) {
     detached: true,
   });
 
-  readline.createInterface({ input: child.stderr }).on('line', line => {
+  if (child.stdin) child.stdin.on('error', () => { /* child exited before stdin write */ });
+
+  let settled = false;
+  let exited = false;
+  let exitRc = 1;
+  let openStreams = 2;
+  let graceTimer = null;
+  const settle = rc => {
+    if (settled) return;
+    settled = true;
+    if (graceTimer) { clearTimeout(graceTimer); graceTimer = null; }
+    onEvent({ t: 'exit', rc: exited ? exitRc : rc });
+  };
+  const onStreamClose = () => {
+    openStreams--;
+    if (exited && openStreams <= 0) settle(exitRc);
+  };
+
+  const rlErr = readline.createInterface({ input: child.stderr });
+  rlErr.on('line', line => {
     if (line.startsWith('{')) {
       try {
         const event = JSON.parse(line);
@@ -44,27 +63,28 @@ function run({ repo, args, onEvent, env = {} }) {
     }
     onEvent({ t: 'raw', stream: 'stderr', text: line });
   });
-  readline.createInterface({ input: child.stdout })
-    .on('line', text => onEvent({ t: 'raw', stream: 'stdout', text }));
+  rlErr.on('close', onStreamClose);
 
-  // Every job MUST end in exactly one exit event: the app deletes a job when it
-  // sees one, so a job that never emits it stays "running" for the life of the
-  // window. Node emits 'error' and 'close' but NOT 'exit' when the process
-  // could not be spawned at all, which is how a packaged build pointing at the
-  // wrong directory turned into a permanent "refreshing" with nothing to read.
-  let settled = false;
-  const settle = rc => { if (!settled) { settled = true; onEvent({ t: 'exit', rc }); } };
+  const rlOut = readline.createInterface({ input: child.stdout });
+  rlOut.on('line', text => onEvent({ t: 'raw', stream: 'stdout', text }));
+  rlOut.on('close', onStreamClose);
 
   child.on('error', err => {
     onEvent({ t: 'error', text: err.message });
     settle(127);                       // could not run it at all
   });
-  // `exit`, not `close`: close waits for stdio to close, and a process ayis left
-  // behind holds those pipes open - the job would never look finished. `close`
-  // stays only as a backstop for the case where 'exit' never comes; once
-  // settled it is a no-op, so the lateness that ruled it out cannot bite.
-  child.on('exit', (rc, signal) =>
-    settle(rc === null ? (signal === 'SIGINT' ? 130 : 1) : rc));
+  // Wait briefly after 'exit' for readline to drain buffered stdout/stderr lines,
+  // while still bounding the wait (250ms) so a detached grandchild holding stdio
+  // open can never freeze the job forever.
+  child.on('exit', (rc, signal) => {
+    exited = true;
+    exitRc = rc === null ? (signal === 'SIGINT' ? 130 : 1) : rc;
+    if (openStreams <= 0) {
+      settle(exitRc);
+    } else if (!graceTimer) {
+      graceTimer = setTimeout(() => settle(exitRc), 250);
+    }
+  });
   child.on('close', () => settle(1));
   return child;
 }
@@ -72,9 +92,13 @@ function run({ repo, args, onEvent, env = {} }) {
 // An ask event is answered with one line on stdin. Nothing else may be written
 // there, so a stray write cannot be read as an answer to the next question.
 function answer(child, text) {
-  if (!child || child.killed || !child.stdin.writable) return false;
-  child.stdin.write(String(text).replace(/[\r\n]/g, '') + '\n');
-  return true;
+  if (!child || child.killed || !child.stdin || !child.stdin.writable) return false;
+  try {
+    child.stdin.write(String(text).replace(/[\r\n]/g, '') + '\n');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Ctrl+C, to the whole group. ayis traps it, closes its step and exits 130.
@@ -84,11 +108,26 @@ function interrupt(child) {
   // (ayis, and the ssh and aws it started) and ends it. ayis cannot close its step
   // first there, so a Stop on Windows is abrupt.
   if (process.platform === 'win32') {
-    try { spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); return true; }
-    catch { return false; }
+    try {
+      const tk = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      tk.on('error', () => {});
+      return true;
+    } catch { return false; }
   }
-  try { process.kill(-child.pid, 'SIGINT'); return true; }
-  catch { try { child.kill('SIGINT'); return true; } catch { return false; } }
+  const sendSig = sig => {
+    try { process.kill(-child.pid, sig); return true; }
+    catch { try { child.kill(sig); return true; } catch { return false; } }
+  };
+  const ok = sendSig('SIGINT');
+  if (ok) {
+    // Escalate if the child ignores SIGINT so orphans cannot survive quit.
+    const tTerm = setTimeout(() => { if (child.exitCode === null && !child.signalCode) sendSig('SIGTERM'); }, 3000);
+    const tKill = setTimeout(() => { if (child.exitCode === null && !child.signalCode) sendSig('SIGKILL'); }, 6000);
+    tTerm.unref();
+    tKill.unref();
+    child.once('exit', () => { clearTimeout(tTerm); clearTimeout(tKill); });
+  }
+  return ok;
 }
 
 module.exports = { run, answer, interrupt, spawnArgs };
