@@ -59,11 +59,11 @@ func (f fakeConsole) GetConsoleOutput(context.Context, *ec2.GetConsoleOutputInpu
 
 func TestFetchAndSaveConsoleRedactsSecrets(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "box-logs")
-	text, err := FetchConsole(context.Background(), fakeConsole{text: "joining tskey-auth-secret12345 failed"}, "i-0123", nil)
+	text, err := FetchConsole(context.Background(), fakeConsole{text: "joining tskey-auth-xxxxxxxxxxxx failed"}, "i-0123", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(text, "tskey-auth-secret12345") {
+	if strings.Contains(text, "tskey-auth-xxxxxxxxxxxx") {
 		t.Fatalf("secret leaked in console output: %s", text)
 	}
 	now := func() time.Time { return time.Date(2026, 12, 18, 2, 0, 0, 0, time.UTC) }
