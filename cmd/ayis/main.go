@@ -68,12 +68,18 @@ func repoDir(get config.Lookup) string {
 func run(ctx context.Context, args []string, lookup config.Lookup, stdout, stderr io.Writer) (rc int) {
 	ayisJSON, _ := lookup("AYIS_JSON")
 	out := &output.Out{Stdout: stdout, Stderr: stderr, JSON: ayisJSON == "1"}
-	// Every step ends - on success, on failure and on interrupt.
+	var j *journal.Journal
+	// Every step ends - on success, on failure and on interrupt - BEFORE the
+	// journal closes so step_end and the exit code always land in ayis.log.
 	defer func() {
 		if ctx.Err() != nil {
 			rc = 130
 		}
 		out.End(rc)
+		if j != nil {
+			j.Line(fmt.Sprintf("exit rc=%d", rc))
+			j.Close()
+		}
 	}()
 	overrides := map[string]string{}
 	var jsonFlag, watchFlag bool
@@ -136,9 +142,10 @@ func run(ctx context.Context, args []string, lookup config.Lookup, stdout, stder
 	runID, _ := get("AYIS_RUN_ID")
 	if runID == "" {
 		runID = journal.NewRunID()
+		overrides["AYIS_RUN_ID"] = runID
 	}
-	if j, err := journal.Open(journal.Path(get), runID, canonical(cmd), secretValues(get)); err == nil {
-		defer j.Close()
+	if opened, err := journal.Open(journal.Path(get), runID, canonical(cmd), secretValues(get)); err == nil {
+		j = opened
 		out.Stderr = j.Tee(out.Stderr)
 		// Stdout is the command's own data when JSON was asked for; that is not a log.
 		if !out.JSON && !jsonFlag {

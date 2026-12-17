@@ -155,11 +155,15 @@ func (l Library) Ensure(ctx context.Context) (string, error) {
 		l.Note("could not set default encryption (not fatal)")
 	}
 	// Abandoned multipart uploads bill as storage forever and appear in no listing
-	// - the classic S3 leak. A 140 GB push that dies halfway would otherwise cost
-	// real money invisibly.
+	// - the classic S3 leak. Diagnostic VM log bundles under logs/ expire after
+	// 14 days so they stay effectively free.
 	if _, err := l.S3.PutBucketLifecycleConfiguration(ctx, &s3.PutBucketLifecycleConfigurationInput{Bucket: aws.String(b), LifecycleConfiguration: &s3types.BucketLifecycleConfiguration{
-		Rules: []s3types.LifecycleRule{{ID: aws.String("abort-incomplete-multipart"), Status: s3types.ExpirationStatusEnabled, Filter: &s3types.LifecycleRuleFilter{},
-			AbortIncompleteMultipartUpload: &s3types.AbortIncompleteMultipartUpload{DaysAfterInitiation: aws.Int32(3)}}}}}); err != nil {
+		Rules: []s3types.LifecycleRule{
+			{ID: aws.String("abort-incomplete-multipart"), Status: s3types.ExpirationStatusEnabled, Filter: &s3types.LifecycleRuleFilter{},
+				AbortIncompleteMultipartUpload: &s3types.AbortIncompleteMultipartUpload{DaysAfterInitiation: aws.Int32(3)}},
+			{ID: aws.String("expire-box-logs"), Status: s3types.ExpirationStatusEnabled, Filter: &s3types.LifecycleRuleFilter{Prefix: aws.String("logs/")},
+				Expiration: &s3types.LifecycleExpiration{Days: aws.Int32(14)}},
+		}}}); err != nil {
 		l.Note("could not set the lifecycle rule (not fatal)")
 	}
 

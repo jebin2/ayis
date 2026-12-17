@@ -106,7 +106,7 @@ func TestLogCommandsAreTheBoxsOwn(t *testing.T) {
 		"steam":    "tail -n 200 ~/steam-prewarm.log",
 		"watchdog": "journalctl -t idle-watchdog -n 50 --no-pager",
 		"disk":     "journalctl -t disk-monitor -n 50 --no-pager",
-		"sunshine": "journalctl --user -u app-dev.lizardbyte.app.Sunshine -n 80 --no-pager",
+		"sunshine": "journalctl --user -u app-dev.lizardbyte.app.Sunshine -u sunshine -n 80 --no-pager; test -r ~/.config/sunshine/sunshine.log && tail -n 80 ~/.config/sunshine/sunshine.log || true",
 	} {
 		b, r := newBox(map[string]string{want: "the log\n"})
 		out, o, _ := outs()
@@ -124,7 +124,7 @@ func TestLogCommandsAreTheBoxsOwn(t *testing.T) {
 		t.Errorf("%v", r.Ran)
 	}
 	out, _, e := outs()
-	if rc := b.Log(context.Background(), "nope", false, out.Stdout, out); rc != 1 || !strings.Contains(e.String(), "usage: ayis log [build|steam|watchdog|disk|sunshine] [--watch]") {
+	if rc := b.Log(context.Background(), "nope", false, out.Stdout, out); rc != 1 || !strings.Contains(e.String(), "usage: ayis log [build|steam|watchdog|disk|sunshine|pull]") {
 		t.Errorf("rc %d %q", rc, e.String())
 	}
 }

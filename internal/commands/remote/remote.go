@@ -76,11 +76,11 @@ func (b Box) Log(ctx context.Context, what string, watch bool, w io.Writer, out 
 		"steam":    {"tail -n 200 ~/steam-prewarm.log", "tail -f ~/steam-prewarm.log"},
 		"watchdog": {"journalctl -t idle-watchdog -n 50 --no-pager", "journalctl -t idle-watchdog -f"},
 		"disk":     {"journalctl -t disk-monitor -n 50 --no-pager", "journalctl -t disk-monitor -f"},
-		"sunshine": {"journalctl --user -u app-dev.lizardbyte.app.Sunshine -n 80 --no-pager", "journalctl --user -u app-dev.lizardbyte.app.Sunshine -f"},
+		"sunshine": {"journalctl --user -u app-dev.lizardbyte.app.Sunshine -u sunshine -n 80 --no-pager; test -r ~/.config/sunshine/sunshine.log && tail -n 80 ~/.config/sunshine/sunshine.log || true", "journalctl --user -u app-dev.lizardbyte.app.Sunshine -u sunshine -f"},
 	}
 	c, ok := cmds[what]
 	if !ok {
-		out.Die("usage: ayis log [build|steam|watchdog|disk|sunshine] [--watch]")
+		out.Die("usage: ayis log [build|steam|watchdog|disk|sunshine|pull] [--watch]  |  ayis log --run <id>")
 		return 1
 	}
 	command := c[0]

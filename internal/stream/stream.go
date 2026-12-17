@@ -153,6 +153,17 @@ func (p Player) Play(ctx context.Context, ip, app string) time.Duration {
 	_, _ = p.R.Run(ctx, local.Cmd{Name: "moonlight", Args: append(args, ip, app), Env: env, Combined: &out})
 	took := now().Sub(t0)
 	_ = os.WriteFile(logFile, out.Bytes(), 0o644)
+	// Also keep a timestamped copy (last 10) so a second Play never erases the
+	// previous crash's Moonlight log.
+	if len(out.Bytes()) > 0 {
+		stamped := filepath.Join(p.CacheDir, fmt.Sprintf("moonlight-%s.log", t0.UTC().Format("20060102-150405")))
+		_ = os.WriteFile(stamped, out.Bytes(), 0o600)
+		if prev, err := filepath.Glob(filepath.Join(p.CacheDir, "moonlight-*.log")); err == nil && len(prev) > 10 {
+			for _, old := range prev[:len(prev)-10] {
+				_ = os.Remove(old)
+			}
+		}
+	}
 	if took < 20*time.Second {
 		p.Warn(fmt.Sprintf("the stream ended after %ds - Moonlight said:", int(took/time.Second)))
 		// Its own warnings and errors, not the decoder probing that fills the rest.

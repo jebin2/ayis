@@ -9,15 +9,24 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 
 	"github.com/jebin2/ayis/internal/awscfg"
+	"github.com/jebin2/ayis/internal/box"
+	"github.com/jebin2/ayis/internal/boxlogs"
+	"github.com/jebin2/ayis/internal/bucket"
 	"github.com/jebin2/ayis/internal/config"
 	"github.com/jebin2/ayis/internal/journal"
+	"github.com/jebin2/ayis/internal/local"
 	"github.com/jebin2/ayis/internal/output"
 	wd "github.com/jebin2/ayis/internal/watchdog"
 )
@@ -97,5 +106,86 @@ func Run(ctx context.Context, env *config.Env, get func(string) (string, bool), 
 	if err != nil {
 		_, _ = fmt.Fprintf(out.Stdout, "    could not be read: %v\n", err)
 	}
+	// Also show any saved local VM log bundles (and pull recent ones from S3).
+	dir := boxlogs.Dir(get)
+	if dir != "" && err == nil {
+		if b := archiveBucket(ctx, cfg, env); b != "" {
+			_, _ = boxlogs.PullS3(ctx, s3.NewFromConfig(cfg), b, dir, "", 5)
+		}
+	}
+	if files := boxlogs.ListLocal(dir, ""); len(files) > 0 {
+		_, _ = fmt.Fprintf(out.Stdout, "==> saved machine log bundles (%s)\n", dir)
+		if len(files) > 10 {
+			files = files[:10]
+		}
+		for _, f := range files {
+			_, _ = fmt.Fprintf(out.Stdout, "    %s\n", f)
+		}
+	}
 	return 0
+}
+
+// Pull is `ayis log pull`: collects diagnostic logs from the live machine (if
+// reachable via SSH), its EC2 serial console (if an instance exists), and any
+// VM log bundles uploaded to S3 on previous failures or shutdowns, saving all
+// of them locally under ~/.local/state/ayis/box-logs/.
+func Pull(ctx context.Context, env *config.Env, get func(string) (string, bool), out *output.Out) int {
+	dir := boxlogs.Dir(get)
+	if dir == "" {
+		out.Die("could not determine a local folder for logs")
+		return 1
+	}
+	got := 0
+	home, _ := os.UserHomeDir()
+	host := env.Host()
+	node := env.Get("GAME_TS_NODE")
+	if node == "" {
+		node = host
+	}
+	cfg, cfgErr := awscfg.New(ctx, env.Region())
+	var ec2c *ec2.Client
+	if cfgErr == nil {
+		ec2c = ec2.NewFromConfig(cfg)
+	}
+	bx := box.Box{EC2: ec2c, ID: env.Get("GAME_INSTANCE_ID"), Host: host, Node: node,
+		Key: filepath.Join(home, ".ssh", host+".pem"), R: local.Exec{}, TagKey: config.TagKey}
+	if p, err := boxlogs.CollectSSH(ctx, func(c context.Context, cmd string) ([]byte, error) {
+		return bx.SSH(c, cmd, nil)
+	}, dir, host+"-pull", time.Now); err == nil && p != "" {
+		out.Echo("saved live machine logs: " + p)
+		got++
+	}
+	if ec2c != nil && bx.ID != "" {
+		if text, err := boxlogs.FetchConsole(ctx, ec2c, bx.ID, nil); err == nil && strings.TrimSpace(text) != "" {
+			if p, err := boxlogs.SaveConsole(dir, bx.ID, text, nil, time.Now); err == nil {
+				out.Echo("saved EC2 console log:   " + p)
+				got++
+			}
+		}
+	}
+	if cfgErr == nil {
+		if b := archiveBucket(ctx, cfg, env); b != "" {
+			if saved, err := boxlogs.PullS3(ctx, s3.NewFromConfig(cfg), b, dir, "", 10); err == nil {
+				for _, p := range saved {
+					out.Echo("saved S3 VM log bundle:  " + p)
+					got++
+				}
+			}
+		}
+	}
+	if got == 0 {
+		out.Echo("no live machine or S3 VM log bundles found (local folder: " + dir + ")")
+	}
+	return 0
+}
+
+func archiveBucket(ctx context.Context, cfg aws.Config, env *config.Env) string {
+	if b := env.Get("GAME_S3_BUCKET"); b != "" {
+		return b
+	}
+	id, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
+	if err != nil || id == nil || aws.ToString(id.Account) == "" {
+		return ""
+	}
+	return bucket.Name(aws.ToString(id.Account), env.Host(), env.Region())
 }

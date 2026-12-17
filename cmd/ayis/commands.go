@@ -325,6 +325,9 @@ func cmdLog(cl *call) int {
 	if len(cl.args) > 0 && cl.args[0] == "--run" {
 		return runlog.Run(cl.ctx, cl.env(), cl.get, firstArg(cl.args[1:], ""), cl.out)
 	}
+	if len(cl.args) > 0 && cl.args[0] == "pull" {
+		return runlog.Pull(cl.ctx, cl.env(), cl.get, cl.out)
+	}
 	return remote.RunLog(cl.ctx, cl.env(), cl.args, cl.out)
 }
 

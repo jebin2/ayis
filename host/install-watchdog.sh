@@ -3,6 +3,7 @@
 set -euo pipefail
 install -m 755 idle-watchdog.sh /usr/local/bin/idle-watchdog.sh
 install -m 755 ayis-notify /usr/local/bin/ayis-notify
+[[ -f ayis-collect-logs ]] && install -m 755 ayis-collect-logs /usr/local/bin/ayis-collect-logs
 install -m 644 idle-watchdog.service /etc/systemd/system/
 install -m 644 idle-watchdog.timer   /etc/systemd/system/
 install -m 755 disk-monitor.sh /usr/local/bin/disk-monitor.sh

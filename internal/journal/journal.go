@@ -62,6 +62,7 @@ type Journal struct {
 	Run     string
 	Command string
 	secrets []string
+	tees    []*tee
 	Now     func() time.Time
 }
 
@@ -105,11 +106,20 @@ func (j *Journal) Line(text string) {
 	_, _ = fmt.Fprintf(j.f, "%s run=%s %s | %s\n", j.Now().Format("2006-01-02T15:04:05-07:00"), j.Run, j.Command, Redact(text, j.secrets))
 }
 
-// Close closes the log.
+// Close flushes any trailing partial lines from tees and closes the log.
 func (j *Journal) Close() {
-	if j != nil {
-		_ = j.f.Close()
+	if j == nil {
+		return
 	}
+	j.mu.Lock()
+	tees := append([]*tee(nil), j.tees...)
+	j.mu.Unlock()
+	for _, t := range tees {
+		t.flush()
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	_ = j.f.Close()
 }
 
 // Tee is a writer that passes everything to w and writes each complete line to
@@ -118,7 +128,11 @@ func (j *Journal) Tee(w io.Writer) io.Writer {
 	if j == nil {
 		return w
 	}
-	return &tee{w: w, j: j}
+	t := &tee{w: w, j: j}
+	j.mu.Lock()
+	j.tees = append(j.tees, t)
+	j.mu.Unlock()
+	return t
 }
 
 type tee struct {
@@ -126,6 +140,16 @@ type tee struct {
 	j   *Journal
 	buf bytes.Buffer
 	mu  sync.Mutex
+}
+
+func (t *tee) flush() {
+	t.mu.Lock()
+	line := strings.TrimRight(t.buf.String(), "\r\n")
+	t.buf.Reset()
+	t.mu.Unlock()
+	if strings.TrimSpace(line) != "" {
+		t.j.Line(line)
+	}
 }
 
 func (t *tee) Write(p []byte) (int, error) {

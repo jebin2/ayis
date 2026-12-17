@@ -42,12 +42,13 @@ func TestLinesCarryTheRunAndCommandAndAreRedacted(t *testing.T) {
 	var screen bytes.Buffer
 	w := j.Tee(&screen)
 	_, _ = fmt.Fprint(w, "==> building\nSunshine pass s3cr3tpass set\npart")
-	_, _ = fmt.Fprint(w, "ial line\n")
+	_, _ = fmt.Fprint(w, "ial line\ntrailing without newline")
 	j.Close()
 	b, _ := os.ReadFile(p)
 	want := "2026-11-22T18:00:00+00:00 run=ab12cd34 init | ==> building\n" +
 		"2026-11-22T18:00:00+00:00 run=ab12cd34 init | Sunshine pass [redacted] set\n" +
-		"2026-11-22T18:00:00+00:00 run=ab12cd34 init | partial line\n"
+		"2026-11-22T18:00:00+00:00 run=ab12cd34 init | partial line\n" +
+		"2026-11-22T18:00:00+00:00 run=ab12cd34 init | trailing without newline\n"
 	if string(b) != want {
 		t.Errorf("log:\n%s\nwant:\n%s", b, want)
 	}

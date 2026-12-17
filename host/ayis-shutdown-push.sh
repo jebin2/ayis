@@ -9,6 +9,11 @@ set -uo pipefail
 
 AYIS_LIBRARY_BIN="${AYIS_LIBRARY_BIN:-/usr/local/bin/ayis-library}"
 AYIS_NOTIFY_BIN="${AYIS_NOTIFY_BIN:-/usr/local/bin/ayis-notify}"
+AYIS_COLLECT_LOGS_BIN="${AYIS_COLLECT_LOGS_BIN:-/usr/local/bin/ayis-collect-logs}"
+
+upload_logs() { # best-effort snapshot to s3://<bucket>/logs/ before the box vanishes
+  [[ -x $AYIS_COLLECT_LOGS_BIN ]] && "$AYIS_COLLECT_LOGS_BIN" --upload "$1" >/dev/null 2>&1 || true
+}
 
 notify() { # notify <title> <message> - never fails
   [[ -x $AYIS_NOTIFY_BIN ]] && "$AYIS_NOTIFY_BIN" "$1" "$2" high warning
@@ -24,6 +29,7 @@ cut_off() {
   cat "$out" 2>/dev/null
   notify "Your latest games were not saved" \
     "The game PC went down before they finished saving. You may need to download them again."
+  upload_logs shutdown-cutoff
   exit 143
 }
 trap cut_off TERM INT
@@ -38,6 +44,9 @@ cat "$out" 2>/dev/null
 if (( rc != 0 )); then
   notify "Your latest games were not saved" \
     "Saving failed as the game PC went down. You may need to download them again."
+  upload_logs shutdown-push-failed
+else
+  upload_logs shutdown
 fi
 [[ $out == /dev/null ]] || rm -f "$out"
 exit "$rc"

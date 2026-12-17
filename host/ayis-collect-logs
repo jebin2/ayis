@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Collect diagnostic logs on the game box into a compact, redacted .tar.gz.
+#
+#   ayis-collect-logs --stdout            stream the .tar.gz to stdout (for SSH pull)
+#   ayis-collect-logs --upload [reason]   best-effort upload to s3://<bucket>/logs/
+#
+# Never fails on missing files; redacts tokens, keys and passwords before packing.
+set -uo pipefail
+
+MODE="${1:---stdout}"
+REASON="${2:-snapshot}"
+REASON="${REASON//[^A-Za-z0-9._-]/_}"
+
+CONF="${AYIS_CONF:-/etc/ayis-library.conf}"
+if [[ -r $CONF ]]; then
+  # shellcheck source=/dev/null
+  . "$CONF"
+fi
+BUCKET="${AYIS_S3_BUCKET:-}"
+S5="${AYIS_S5CMD:-/usr/local/bin/s5cmd}"
+
+TMP=$(mktemp -d -t ayis-logs.XXXXXX 2>/dev/null) || exit 1
+trap 'rm -rf "${TMP:?}"' EXIT
+OUT="$TMP/bundle"
+mkdir -p "$OUT/build" "$OUT/journal"
+
+redact() {
+  sed -E \
+    -e 's/\b(AKIA|ASIA)[A-Z0-9]{16}\b/[redacted]/g' \
+    -e 's/((aws_secret_access_key|secret[_ ]?key)(["'\'':= ]+))[A-Za-z0-9\/+=]{40}/\1[redacted]/gi' \
+    -e 's/tskey-[A-Za-z0-9-]{6,}/[redacted]/g' \
+    -e 's/\btk_[A-Za-z0-9]{10,}/[redacted]/g' \
+    -e 's/(Authorization:?[[:space:]]*Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/gi' \
+    -e 's/(ntfy\.sh\/)[A-Za-z0-9_-]+/\1[redacted]/g' \
+    -e 's/(\b(password|passwd|pass)(["'\'':= ]+))[^[:space:]"'\'',]+/\1[redacted]/gi'
+}
+
+grab_file() { # grab_file <src> <dst> [max_lines]
+  local src=$1 dst=$2 max=${3:-4000}
+  [[ -r $src ]] || return 0
+  tail -n "$max" "$src" 2>/dev/null | redact > "$dst" || true
+}
+
+grab_unit() { # grab_unit <unit> <dst> [lines]
+  local unit=$1 dst=$2 n=${3:-400}
+  command -v journalctl >/dev/null 2>&1 || return 0
+  local data
+  data=$(journalctl -u "$unit" -n "$n" --no-pager 2>/dev/null || true)
+  [[ -n $data ]] && printf '%s\n' "$data" | redact > "$dst" || true
+}
+
+grab_tag() { # grab_tag <tag> <dst> [lines]
+  local tag=$1 dst=$2 n=${3:-300}
+  command -v journalctl >/dev/null 2>&1 || return 0
+  local data
+  data=$(journalctl -t "$tag" -n "$n" --no-pager 2>/dev/null || true)
+  [[ -n $data ]] && printf '%s\n' "$data" | redact > "$dst" || true
+}
+
+# Build & bootstrap logs
+grab_file /var/log/ayis-bootstrap.log "$OUT/ayis-bootstrap.log" 5000
+grab_file /var/log/ayis-timings.log "$OUT/ayis-timings.log" 2000
+grab_file /var/log/set-resolution.log "$OUT/set-resolution.log" 1000
+grab_file /var/log/cloud-init-output.log "$OUT/cloud-init-output.log" 2000
+grab_file /var/log/Xorg.0.log "$OUT/Xorg.0.log" 1000
+grab_file /var/lib/ayis-build/state.json "$OUT/build/state.json" 2000
+grab_file /var/lib/ayis-build/events.jsonl "$OUT/build/events.jsonl" 4000
+if [[ -d /var/log/ayis-build ]]; then
+  for f in /var/log/ayis-build/*.log; do
+    [[ -r $f ]] || continue
+    grab_file "$f" "$OUT/build/$(basename "$f")" 3000
+  done
+fi
+
+# User-level logs (Steam prewarm, Sunshine)
+USER_HOME="${AYIS_USER_HOME:-/home/ubuntu}"
+[[ -d $USER_HOME ]] || USER_HOME="${HOME:-/root}"
+grab_file "$USER_HOME/steam-prewarm.log" "$OUT/steam-prewarm.log" 2000
+grab_file "$USER_HOME/.config/sunshine/sunshine.log" "$OUT/sunshine.log" 2000
+
+# Systemd journals
+for u in ayis-build.service scratch-disk.service ayis-library-restore.service \
+         ayis-library-shutdown.service ayis-extra-library.service ensure-audio-sink.service \
+         steam-prewarm.service steam-library.service lightdm.service tailscaled.service; do
+  grab_unit "$u" "$OUT/journal/${u%.service}.log" 400
+done
+grab_unit 'ayis-restore-play-*' "$OUT/journal/ayis-restore-play.log" 500
+
+for t in idle-watchdog disk-monitor ayis-notify limit-popup; do
+  grab_tag "$t" "$OUT/journal/$t.log" 300
+done
+
+# User Sunshine journal (Ubuntu Flatpak/deb unit name and generic systemd unit name)
+if command -v journalctl >/dev/null 2>&1; then
+  sun_user=$(basename "$USER_HOME")
+  sun_uid=$(id -u "$sun_user" 2>/dev/null || echo "")
+  if [[ -n $sun_uid ]]; then
+    sun_out=$(journalctl _UID="$sun_uid" -u app-dev.lizardbyte.app.Sunshine -u sunshine -n 400 --no-pager 2>/dev/null || true)
+    [[ -n $sun_out ]] && printf '%s\n' "$sun_out" | redact > "$OUT/journal/sunshine-user.log" || true
+  fi
+fi
+
+# System snapshot (disk, mounts, GPU, kernel tail)
+{
+  echo "=== date ==="; date -u -Iseconds
+  echo "=== uname ==="; uname -a
+  echo "=== uptime ==="; uptime || true
+  echo "=== df ==="; df -h 2>/dev/null || true
+  echo "=== lsblk ==="; lsblk -f 2>/dev/null || true
+  echo "=== mounts ==="; mount | grep -E 'scratch|nvme|xvd' || true
+  echo "=== nvidia-smi ==="; nvidia-smi 2>/dev/null || echo "(unavailable)"
+  echo "=== dmesg (tail) ==="; dmesg 2>/dev/null | tail -n 200 || true
+} | redact > "$OUT/system.txt"
+
+ARCHIVE="$TMP/logs.tar.gz"
+tar -czf "$ARCHIVE" -C "$OUT" . 2>/dev/null || exit 1
+
+if [[ $MODE == "--stdout" ]]; then
+  cat "$ARCHIVE"
+  exit 0
+fi
+
+if [[ $MODE == "--upload" ]]; then
+  [[ -n $BUCKET && -x $S5 ]] || exit 0
+  # Instance id from IMDSv2 (2s timeout), falling back to hostname.
+  inst=""
+  if command -v curl >/dev/null 2>&1; then
+    tok=$(curl -fsS --max-time 2 -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" \
+      http://169.254.169.254/latest/api/token 2>/dev/null || true)
+    if [[ -n $tok ]]; then
+      inst=$(curl -fsS --max-time 2 -H "X-aws-ec2-metadata-token: $tok" \
+        http://169.254.169.254/latest/meta-data/instance-id 2>/dev/null || true)
+    fi
+  fi
+  [[ -n $inst ]] || inst=$(hostname -s 2>/dev/null || echo box)
+  ts=$(date -u +%Y%m%d-%H%M%S)
+  key="logs/${inst}-${ts}-${REASON}.tar.gz"
+  timeout 10 "$S5" cp "$ARCHIVE" "s3://${BUCKET}/${key}" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+echo "usage: ayis-collect-logs [--stdout | --upload [reason]]" >&2
+exit 2
