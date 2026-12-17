@@ -147,7 +147,7 @@ func (d Deps) Open(ctx context.Context) int {
 		}
 		return d.die("could not read the machine from AWS: " + firstErrorLine(e))
 	}
-	if st == "terminated" || st == "shutting-down" {
+	if st == "none" || st == "terminated" || st == "shutting-down" {
 		return d.die("there is no machine to start - it was deleted, most likely by auto-stop after it sat idle or by AWS taking back a spot machine. Build a new one: ayis init")
 	}
 	if st == "running" {
@@ -211,7 +211,12 @@ func (d Deps) Open(ctx context.Context) int {
 			}
 			return d.die("AWS would not start the machine: " + firstErrorLine(err.Error()))
 		}
-		d.Box.WaitState(ctx, "running", 600*time.Second)
+		if !d.Box.WaitState(ctx, "running", 600*time.Second) {
+			if ctx.Err() != nil {
+				return 1
+			}
+			return d.die("the machine did not reach 'running' in AWS - check: ayis status")
+		}
 	}
 
 	node := d.Box.Node
@@ -256,6 +261,7 @@ func (d Deps) Open(ctx context.Context) int {
 		if ctx.Err() != nil {
 			return 1
 		}
+		d.saveConsoleLog(ctx, "open-tailscale-timeout")
 		return d.die(fmt.Sprintf("%s never answered over Tailscale - is Tailscale up on this laptop? (tailscale status)", node))
 	}
 
@@ -275,16 +281,22 @@ func (d Deps) Open(ctx context.Context) int {
 
 	d.syncIdle(ctx)
 	if code := d.settleBootRestore(ctx); code != 0 {
+		d.saveBoxLogs(ctx, "open-boot-restore-fail")
 		return code
 	}
 	if code := d.extraAfterStart(ctx); code != 0 {
+		d.saveBoxLogs(ctx, "open-extra-disk-fail")
 		return code
 	}
 	if code := d.restoreGames(ctx); code != 0 {
+		d.saveBoxLogs(ctx, "open-restore-fail")
 		return code
 	}
 
-	ip, _ := d.Box.IP(ctx)
+	ip, ok := d.Box.IP(ctx)
+	if !ok || ip == "" {
+		return d.die("could not read the machine's Tailscale IP - is Tailscale still connected?")
+	}
 	d.Out.Stage("open.sunshine", "starting the game stream")
 	if !d.waitFor(ctx, "open.sunshine", "waiting for sunshine", 60, func() bool {
 		addr := net.JoinHostPort(ip, "47989")
@@ -301,6 +313,7 @@ func (d Deps) Open(ctx context.Context) int {
 		// if user-data aborted, there is no sunshine on it AT ALL, and no amount
 		// of waiting will open that port. Ask the box which it is before giving up.
 		d.noSunshine(ctx, ip)
+		d.saveBoxLogs(ctx, "open-no-sunshine")
 		return d.die(fmt.Sprintf("sunshine never answered on %s:47989", ip))
 	}
 
@@ -316,11 +329,14 @@ func (d Deps) Open(ctx context.Context) int {
 	syncCtx, stopSync := context.WithCancel(ctx)
 	synced := make(chan struct{})
 	go func() { d.ClipSync(syncCtx); close(synced) }()
-	d.Player.Play(ctx, ip, app)
+	took := d.Player.Play(ctx, ip, app)
 	stopSync()
 	select {
 	case <-synced:
 	case <-time.After(3 * time.Second):
+	}
+	if took < 20*time.Second {
+		d.saveBoxLogs(ctx, "open-short-stream")
 	}
 
 	// Closing Moonlight ends the session and nothing else. The machine is kept for
@@ -528,11 +544,15 @@ func tailscaleWords(state string, p peerState) string {
 // Steam would call installed.
 func (d Deps) settleBootRestore(ctx context.Context) int {
 	_ = d.relay(ctx, "sudo sed -i 's/^AYIS_APPS=.*/AYIS_APPS=none/' /etc/ayis-library.conf 2>/dev/null || true")
-	active := func() bool {
-		out, _ := d.Box.SSH(ctx, "systemctl is-active ayis-library-restore.service", nil)
-		return strings.TrimSpace(string(out)) == "activating"
+	active := func() (bool, bool) {
+		out, err := d.Box.SSH(ctx, "systemctl is-active ayis-library-restore.service", nil)
+		st := strings.TrimSpace(string(out))
+		if err != nil && st == "" {
+			return false, false // SSH blip, state unknown
+		}
+		return st == "activating", true
 	}
-	if !active() {
+	if a, ok := active(); !ok || !a {
 		return 0
 	}
 	msg := "This machine was set up before games were chosen at Play, so it is first finishing a copy of every game. It happens once"
@@ -541,12 +561,21 @@ func (d Deps) settleBootRestore(ctx context.Context) int {
 	} else {
 		d.Out.Say(msg)
 	}
+	misses := 0
 	for i := 0; i < 720; i++ {
 		if ctx.Err() != nil {
 			return 1
 		}
 		d.sleep(5 * time.Second)
-		if !active() {
+		a, ok := active()
+		if !ok {
+			if misses++; misses > 6 {
+				return d.die("lost touch with the machine while its boot restore was finishing")
+			}
+			continue
+		}
+		misses = 0
+		if !a {
 			d.Out.Log("  the machine's own copy of every game has finished")
 			return 0
 		}

@@ -162,19 +162,24 @@ func (e *Ensure) Run(ctx context.Context, firstRun bool) bool {
 	} else {
 		e.Say("the machine's Sunshine login is not the one saved here - setting it again on the machine")
 	}
-	e.fresh()
-	// The state file is written on the machine and Sunshine restarted, so the
-	// running one reads it. The unit is found rather than named: the package names
-	// it differently from one distribution to the next.
+	// Only replace the locally saved password if we can actually update the
+	// machine over SSH (otherwise a transient LoginOK blip would destroy a working
+	// saved password).
 	if e.OnMachine != nil {
+		e.fresh()
 		salt := newSalt()
 		in := strings.NewReader(e.Login.User + "\n" + salt + "\n" + sunshineHash(e.Login.Pass, salt) + "\n")
-		if e.OnMachine(ctx, stateScript, in) == nil {
+		if err := e.OnMachine(ctx, stateScript, in); err != nil {
+			e.Say("could not update Sunshine credentials on the machine: " + err.Error())
+		} else {
 			n := e.Tries
 			if n == 0 {
 				n = 20
 			}
 			for i := 0; i < n; i++ {
+				if ctx.Err() != nil {
+					return false
+				}
 				if e.C.LoginOK(ctx, e.IP, e.Login.User, e.Login.Pass) {
 					break
 				}

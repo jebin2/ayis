@@ -9,11 +9,19 @@ from .common import Inst, error_code, parse_iso
 
 
 def instances(ec2: Any, states: list[str]) -> list[Inst]:
-    """This host's instances in those states."""
-    resp = ec2.describe_instances(Filters=[
+    """This host's instances in those states (paginated across NextToken)."""
+    out: list[Inst] = []
+    kwargs: dict[str, Any] = {"Filters": [
         {"Name": "tag:Name", "Values": [settings.TS_HOST]},
-        {"Name": "instance-state-name", "Values": states}])
-    return [i for r in resp.get("Reservations", []) for i in r.get("Instances", [])]
+        {"Name": "instance-state-name", "Values": states}]}
+    for _ in range(50):
+        resp = ec2.describe_instances(**kwargs)
+        out.extend(i for r in resp.get("Reservations", []) for i in r.get("Instances", []))
+        token = resp.get("NextToken")
+        if not token:
+            break
+        kwargs["NextToken"] = token
+    return out
 
 
 def boxes(ec2: Any) -> list[str]:

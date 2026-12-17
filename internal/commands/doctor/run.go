@@ -28,8 +28,9 @@ func Run(ctx context.Context, env *config.Env, jsonFlag bool, out *output.Out) i
 	defer cancel()
 	cfg, cfgErr := awscfg.New(ctx, env.Region())
 	host := env.Host()
+	awsFacts := creds.AWSFacts(ctx, env)
 	g := Gather{
-		AWS: func(ctx context.Context) creds.AWS { return creds.AWSFacts(ctx, env) },
+		AWS: func(ctx context.Context) creds.AWS { return awsFacts },
 		TS:  func(ctx context.Context) creds.TS { return creds.TSFacts(ctx, env, laptop.New(local.Exec{})) },
 		Watchdog: func(ctx context.Context) *wd.State {
 			r, err := wdcmd.NewReader(ctx, env)
@@ -47,11 +48,10 @@ func Run(ctx context.Context, env *config.Env, jsonFlag bool, out *output.Out) i
 			return err == nil && len(inst) > 0
 		},
 		Blocked: func(ctx context.Context) *bool {
-			a := creds.AWSFacts(ctx, env)
-			if cfgErr != nil || a.Account == nil {
+			if cfgErr != nil || awsFacts.Account == nil {
 				return nil
 			}
-			b, err := limits.Blocked(ctx, iam.NewFromConfig(cfg), aws.ToString(a.Account), host)
+			b, err := limits.Blocked(ctx, iam.NewFromConfig(cfg), aws.ToString(awsFacts.Account), host)
 			if err != nil {
 				return nil
 			}

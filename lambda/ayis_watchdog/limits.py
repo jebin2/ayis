@@ -4,6 +4,7 @@ remembering to stop: the month's hours, one session's length, and a spent AWS
 budget. Each is off unless ayis set it (settings.MAX_HOURS_MONTH,
 MAX_SESSION_HOURS, BLOCK_POLICY_ARN)."""
 import json
+import math
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -42,8 +43,13 @@ def read_usage(ssm: Any, now: datetime) -> Usage:
 def extra_hours(ssm: Any, now: datetime) -> float:
     """Hours added to this month's cap by `ayis limits extend-month`."""
     raw = mark_get(ssm, "usage/" + month_key(now) + "-extra")
+    if raw is None:
+        return 0.0
     try:
-        return float(raw) if raw is not None else 0.0
+        val = float(raw)
+        if not math.isfinite(val) or val < 0:
+            raise ValueError("non-finite")
+        return val
     except ValueError:
         raise RuntimeError("unreadable extra-hours mark %r" % raw) from None
 
@@ -251,21 +257,25 @@ def limits(ec2: Any, ssm: Any, iam: Any, now: datetime, dry: bool = False, budge
     for inst in running:
         about(inst)
         iid = inst["InstanceId"]
-        why = why_all
-        if why is None and session_ends(ec2, budgets, inst, now, dry):
-            why = "session"
-        if why is None or inst["State"]["Name"] != "running":
-            continue
-        verb = end_verb(inst)
-        if dry:
-            say("%s WOULD %s - %s limit (dry run)" % (iid, verb, why))
-            decisions.append({"instance": iid, "action": "would-" + verb, "reason": why})
-            continue
-        call(ec2, verb, iid)
-        say("%s %s issued - %s limit; the box saves its games as it shuts down" % (iid, verb, why))
-        title, body = ENDED[why]
-        notify(title, (body + " " + cost_words(ec2, budgets, inst, now)).strip(), "high", "stop_sign")
-        decisions.append({"instance": iid, "action": verb, "reason": why})
+        try:
+            why = why_all
+            if why is None and session_ends(ec2, budgets, inst, now, dry):
+                why = "session"
+            if why is None or inst["State"]["Name"] != "running":
+                continue
+            verb = end_verb(inst)
+            if dry:
+                say("%s WOULD %s - %s limit (dry run)" % (iid, verb, why))
+                decisions.append({"instance": iid, "action": "would-" + verb, "reason": why})
+                continue
+            call(ec2, verb, iid)
+            say("%s %s issued - %s limit; the box saves its games as it shuts down" % (iid, verb, why))
+            title, body = ENDED[why]
+            notify(title, (body + " " + cost_words(ec2, budgets, inst, now)).strip(), "high", "stop_sign")
+            decisions.append({"instance": iid, "action": verb, "reason": why})
+        except Exception as exc:
+            say("%s limit check failed - skipped: %s" % (iid, exc))
+            failure = failure or exc
     about(None)
     if failure:
         raise failure

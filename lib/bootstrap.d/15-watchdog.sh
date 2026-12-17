@@ -33,7 +33,7 @@ else
   echo ">>>         layer 2 (on-host watchdog) and the S3 library mirror will be MISSING"
   echo ">>>         the box is still reachable; the cloud watchdog still stops it"
 fi
-( cd /opt/ayis-host && bash ./install-watchdog.sh ) >/dev/null 2>&1 \
+( cd /opt/ayis-host && bash ./install-watchdog.sh ) 2>&1 \
   || echo "watchdog install failed - the box is UNGUARDED"
 
 verify "idle watchdog armed" systemctl is-enabled idle-watchdog.timer

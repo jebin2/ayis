@@ -12,6 +12,7 @@ import (
 
 	"github.com/jebin2/ayis/internal/ask"
 	"github.com/jebin2/ayis/internal/box"
+	"github.com/jebin2/ayis/internal/boxlogs"
 	"github.com/jebin2/ayis/internal/config"
 	"github.com/jebin2/ayis/internal/local"
 	"github.com/jebin2/ayis/internal/output"
@@ -74,6 +75,41 @@ type Deps struct {
 	DiskAWS DiskAPI
 	// Dial checks a TCP port; nil really dials.
 	Dial func(addr string, timeout time.Duration) error
+	// LogsDir is where VM log bundles are saved locally (~/.local/state/ayis/box-logs).
+	// Empty disables automatic log collection (used by unit tests).
+	LogsDir string
+}
+
+// saveBoxLogs pulls diagnostic logs from a reachable VM over SSH into LogsDir.
+// Best effort: never fails the caller, and does nothing when LogsDir is empty.
+func (d Deps) saveBoxLogs(ctx context.Context, label string) {
+	if d.LogsDir == "" || ctx.Err() != nil {
+		return
+	}
+	p, err := boxlogs.CollectSSH(ctx, func(c context.Context, cmd string) ([]byte, error) {
+		return d.Box.SSH(c, cmd, nil)
+	}, d.LogsDir, label, d.Now)
+	if err == nil && p != "" {
+		d.Out.Log("saved machine logs locally: " + p)
+	}
+}
+
+// saveConsoleLog saves full redacted EC2 serial console output into LogsDir.
+func (d Deps) saveConsoleLog(ctx context.Context, label string) {
+	if d.LogsDir == "" || d.Box.ID == "" {
+		return
+	}
+	api, ok := d.Box.EC2.(boxlogs.ConsoleAPI)
+	if !ok {
+		return
+	}
+	text, err := boxlogs.FetchConsole(ctx, api, d.Box.ID, nil)
+	if err != nil || strings.TrimSpace(text) == "" {
+		return
+	}
+	if p, err := boxlogs.SaveConsole(d.LogsDir, label, text, nil, d.Now); err == nil && p != "" {
+		d.Out.Log("saved EC2 console log locally: " + p)
+	}
 }
 
 func (d Deps) sleep(t time.Duration) {

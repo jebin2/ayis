@@ -122,7 +122,13 @@ func (e *Env) Get(key string) string {
 	if v, ok := e.getenv(key); ok && v != "" {
 		return v
 	}
-	return e.vars[key]
+	if v, ok := e.vars[key]; ok {
+		if v == InVault {
+			return ""
+		}
+		return v
+	}
+	return ""
 }
 
 // Setting is Get with the registry's default behind it.
@@ -146,7 +152,7 @@ func OSLookup(k string) (string, bool) { return os.LookupEnv(k) }
 // file, the same everything, with GAME_REGION answering differently. Writes still go
 // to the file, so it is for reading.
 func (e *Env) InRegion(region string) *Env {
-	c := &Env{vars: map[string]string{}, File: e.File}
+	c := &Env{vars: map[string]string{}, File: e.File, vault: e.vault, locked: append([]string(nil), e.locked...)}
 	for k, v := range e.vars {
 		c.vars[k] = v
 	}

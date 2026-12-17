@@ -2,8 +2,10 @@ package sunshine
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"os"
 	"runtime"
@@ -82,10 +84,15 @@ func (p Pairer) clients(ctx context.Context, ip, user, pass string) []string {
 // windowless attempt that was forty seconds of nothing before the one that works.
 func (p Pairer) wait(ctx context.Context, ip, user, pass string, max int, gone <-chan struct{}) []string {
 	for i := 0; i < max; i++ {
+		if ctx.Err() != nil {
+			return nil
+		}
 		if ids := p.pending(ctx, ip, user, pass); len(ids) > 0 {
 			return ids
 		}
 		select {
+		case <-ctx.Done():
+			return nil
 		case <-gone:
 			return nil
 		default:
@@ -134,13 +141,12 @@ func (p Pairer) Pair(ctx context.Context, ip, user, pass string) bool {
 	if p.PIN != nil {
 		pin = p.PIN()
 	} else {
-		var b [2]byte
-		f, _ := os.Open("/dev/urandom")
-		if f != nil {
-			_, _ = f.Read(b[:])
-			_ = f.Close()
+		n, _ := rand.Int(rand.Reader, big.NewInt(10000))
+		if n != nil {
+			pin = fmt.Sprintf("%04d", n.Int64())
+		} else {
+			pin = fmt.Sprintf("%04d", time.Now().UnixNano()%10000)
 		}
-		pin = fmt.Sprintf("%04d", (int(b[0])<<8|int(b[1]))%10000)
 	}
 	if p.Stale != nil {
 		p.Stale()

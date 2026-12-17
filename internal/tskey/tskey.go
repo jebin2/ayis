@@ -112,10 +112,26 @@ func (c Client) Mint(ctx context.Context, host string) Minted {
 	if c.Token == "" {
 		return Minted{Err: "no API token"}
 	}
-	body := fmt.Sprintf(`{"capabilities":{"devices":{"create":{"reusable":false,"ephemeral":false,"preauthorized":true,"tags":[]}}},"expirySeconds":%d,"description":"ayis %s"}`, int(mintLife/time.Second), host)
-	code, b, err := c.do(ctx, http.MethodPost, "/tailnet/-/keys", strings.NewReader(body))
+	payload, err := json.Marshal(map[string]any{
+		"capabilities": map[string]any{
+			"devices": map[string]any{
+				"create": map[string]any{
+					"reusable":      false,
+					"ephemeral":     false,
+					"preauthorized": true,
+					"tags":          []string{},
+				},
+			},
+		},
+		"expirySeconds": int(mintLife / time.Second),
+		"description":   "ayis " + host,
+	})
 	if err != nil {
-		return Minted{}
+		return Minted{Err: err.Error()}
+	}
+	code, b, err := c.do(ctx, http.MethodPost, "/tailnet/-/keys", strings.NewReader(string(payload)))
+	if err != nil {
+		return Minted{Err: clip(err.Error(), 300)}
 	}
 	m := Minted{Code: code}
 	if code/100 != 2 {
@@ -211,8 +227,8 @@ func (c Client) Delete(ctx context.Context, key string) bool {
 	if key == "" || c.Token == "" || id == "" {
 		return false
 	}
-	_, _, err := c.do(ctx, http.MethodDelete, "/tailnet/-/keys/"+id, nil)
-	return err == nil
+	code, _, err := c.do(ctx, http.MethodDelete, "/tailnet/-/keys/"+id, nil)
+	return err == nil && (code/100 == 2 || code == 404)
 }
 
 // Shape is what a Tailscale key looks like.

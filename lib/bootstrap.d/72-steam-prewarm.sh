@@ -157,15 +157,17 @@ SKEL
     [[ -f $F ]] || continue
     grep -q "$LIB" "$F" && continue
     python3 - "$F" "$CID" "$LIB" <<'INNER'
-import sys
+import re, sys
 p, cid, lib = sys.argv[1], sys.argv[2], sys.argv[3]
 s = open(p).read()
-entry = ('\t"1"\n\t{\n\t\t"path"\t\t"' + lib + '"\n\t\t"label"\t\t""\n'
-         '\t\t"contentid"\t\t"' + cid + '"\n\t\t"totalsize"\t\t"0"\n'
+n = max([int(x) for x in re.findall(r'^\t"(\d+)"\s*$', s, re.M)] + [0]) + 1
+entry = ('\t"%d"\n\t{\n\t\t"path"\t\t"%s"\n\t\t"label"\t\t""\n' % (n, lib)
+         + '\t\t"contentid"\t\t"' + cid + '"\n\t\t"totalsize"\t\t"0"\n'
          '\t\t"update_clean_bytes_tally"\t\t"0"\n\t\t"time_last_update_verified"\t\t"0"\n'
          '\t\t"apps"\n\t\t{\n\t\t}\n\t}\n')
 i = s.rstrip().rfind('}')
-open(p, 'w').write(s[:i] + entry + s[i:])
+if i >= 0:
+    open(p, 'w').write(s[:i] + entry + s[i:])
 INNER
   done
 
@@ -304,8 +306,12 @@ client_installed() {
 # wait for the saved Steam login to be put back (the restore's first, small step):
 # a Steam that starts while that is being unpacked would write over it.
 if [[ -z ${AYIS_EARLY:-} ]]; then
+  cur_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo "")
   for _ in $(seq 1 36); do
-    [[ -f /var/lib/ayis-library/account-done ]] && break
+    if [[ -f /var/lib/ayis-library/account-done ]]; then
+      done_boot=$(cat /var/lib/ayis-library/account-done 2>/dev/null || echo "")
+      [[ -z $done_boot || -z $cur_boot || $done_boot == "$cur_boot" ]] && break
+    fi
     [[ $(systemctl is-active ayis-library-restore.service 2>/dev/null) != activating ]] && break
     sleep 5
   done

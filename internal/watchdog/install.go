@@ -119,8 +119,12 @@ var ErrNotInstalled = errors.New("the cloud watchdog was not installed")
 // ResourceConflictException, so each step waits for the one before.
 func (i *Installer) waitFunction(ctx context.Context) {
 	for n := 0; n < 60; n++ {
+		if ctx.Err() != nil {
+			return
+		}
 		o, err := i.Lambda.GetFunctionConfiguration(ctx, &lambda.GetFunctionConfigurationInput{FunctionName: aws.String(Name(i.Host))})
-		if err == nil && o.State == lambdatypes.StateActive && o.LastUpdateStatus != lambdatypes.LastUpdateStatusInProgress {
+		if err == nil && (o.LastUpdateStatus == lambdatypes.LastUpdateStatusFailed ||
+			(o.State == lambdatypes.StateActive && o.LastUpdateStatus != lambdatypes.LastUpdateStatusInProgress)) {
 			return
 		}
 		i.sleep(2 * time.Second)
@@ -148,17 +152,26 @@ func (i *Installer) Install(ctx context.Context) error {
 	}
 	// ayis's tag, apart from creating it and never fatal.
 	_, _ = i.IAM.TagRole(ctx, &iam.TagRoleInput{RoleName: aws.String(name), Tags: []iamtypes.Tag{{Key: aws.String(tag), Value: aws.String(i.Host)}}})
-	// put-role-policy overwrites, so this also repairs a policy edited by hand.
-	doc, _ := json.Marshal(i.Settings.Policy(i.Region))
-	if _, err := i.IAM.PutRolePolicy(ctx, &iam.PutRolePolicyInput{RoleName: aws.String(name), PolicyName: aws.String(PolicyName), PolicyDocument: aws.String(string(doc))}); err != nil {
-		i.log("could not attach the policy to " + name)
-		return ErrNotInstalled
+	cur, err := i.Lambda.GetFunctionConfiguration(ctx, &lambda.GetFunctionConfigurationInput{FunctionName: aws.String(name)})
+	var when string
+	var rolledBack bool
+	if err == nil {
+		when, rolledBack = IsRolledBack(aws.ToString(cur.Description))
+	}
+	// Do not overwrite the IAM role policy when leaving a rolled-back function untouched.
+	if err != nil || !rolledBack || i.Force {
+		// put-role-policy overwrites, so this also repairs a policy edited by hand.
+		doc, _ := json.Marshal(i.Settings.Policy(i.Region))
+		if _, perr := i.IAM.PutRolePolicy(ctx, &iam.PutRolePolicyInput{RoleName: aws.String(name), PolicyName: aws.String(PolicyName), PolicyDocument: aws.String(string(doc))}); perr != nil {
+			i.log("could not attach the policy to " + name + ": " + perr.Error())
+			return ErrNotInstalled
+		}
 	}
 
 	// Created here rather than by Lambda, so it gets a retention: Lambda's own
 	// log groups keep everything forever.
 	_, _ = i.Logs.CreateLogGroup(ctx, &cloudwatchlogs.CreateLogGroupInput{LogGroupName: aws.String(logs)})
-	if _, err := i.Logs.PutRetentionPolicy(ctx, &cloudwatchlogs.PutRetentionPolicyInput{LogGroupName: aws.String(logs), RetentionInDays: aws.Int32(14)}); err != nil {
+	if _, lerr := i.Logs.PutRetentionPolicy(ctx, &cloudwatchlogs.PutRetentionPolicyInput{LogGroupName: aws.String(logs), RetentionInDays: aws.Int32(14)}); lerr != nil {
 		i.log("could not set the log retention (not fatal)")
 	}
 
@@ -166,12 +179,6 @@ func (i *Installer) Install(ctx context.Context) error {
 	fp := i.Settings.Fingerprint(roleARN)
 	desc := "ayis layer 3 idle watchdog cfg=" + fp
 	env := &lambdatypes.Environment{Variables: i.Settings.EnvMap()}
-	cur, err := i.Lambda.GetFunctionConfiguration(ctx, &lambda.GetFunctionConfigurationInput{FunctionName: aws.String(name)})
-	var when string
-	var rolledBack bool
-	if err == nil {
-		when, rolledBack = IsRolledBack(aws.ToString(cur.Description))
-	}
 	switch {
 	case err == nil && rolledBack && !i.Force:
 		i.log("the function was rolled back (" + when + ") - left as it is; ayis watchdog install --force replaces it")
@@ -183,7 +190,7 @@ func (i *Installer) Install(ctx context.Context) error {
 		if aws.ToString(cur.CodeSha256) != sha {
 			i.log("updating the function code")
 			if _, err := i.Lambda.UpdateFunctionCode(ctx, &lambda.UpdateFunctionCodeInput{FunctionName: aws.String(name), ZipFile: zip}); err != nil {
-				i.log("could not update " + name)
+				i.log("could not update " + name + ": " + err.Error())
 				return ErrNotInstalled
 			}
 			i.waitFunction(ctx)
@@ -193,7 +200,7 @@ func (i *Installer) Install(ctx context.Context) error {
 			if _, err := i.Lambda.UpdateFunctionConfiguration(ctx, &lambda.UpdateFunctionConfigurationInput{FunctionName: aws.String(name),
 				Runtime: lambdatypes.Runtime(RuntimeName), Handler: aws.String(Handler), Role: aws.String(roleARN),
 				Timeout: aws.Int32(TimeoutSec), MemorySize: aws.Int32(MemoryMB), Environment: env, Description: aws.String(desc)}); err != nil {
-				i.log("could not update the settings of " + name)
+				i.log("could not update the settings of " + name + ": " + err.Error())
 				return ErrNotInstalled
 			}
 			i.waitFunction(ctx)

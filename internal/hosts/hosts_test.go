@@ -53,3 +53,21 @@ func TestTwoWritersBothLand(t *testing.T) {
 		t.Errorf("lost writes: %d of 20 fields", n)
 	}
 }
+
+func TestCorruptFileIsNotSilentlyWiped(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "hosts.json")
+	if err := os.WriteFile(p, []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := Store{Path: p}
+	if err := s.Set("pc", "ssh", "me@pc"); err == nil {
+		t.Fatal("expected error when hosts.json is corrupt")
+	}
+	if err := s.Forget("pc"); err == nil {
+		t.Fatal("expected error on Forget when hosts.json is corrupt")
+	}
+	b, _ := os.ReadFile(p)
+	if string(b) != "{corrupt" {
+		t.Errorf("corrupt file was overwritten: %q", string(b))
+	}
+}

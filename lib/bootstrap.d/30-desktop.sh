@@ -15,7 +15,7 @@ if aws_box || ! has_display_manager; then
         # the folders a file manager expects. Measured on a build: dpkg was 77 of
         # the 86 seconds of this install.
         apt-get install -y --no-install-recommends xfce4 xfce4-goodies lightdm xserver-xorg \
-          xserver-xorg-legacy x11-xserver-utils xclip xfce4-notifyd thunar-volman \
+          xserver-xorg-legacy x11-xserver-utils xclip xfce4-notifyd libnotify-bin thunar-volman \
           tango-icon-theme policykit-1-gnome greybird-gtk-theme elementary-xfce-icon-theme \
           desktop-base librsvg2-common xdg-user-dirs tumbler gvfs x11-utils
       else

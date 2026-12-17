@@ -66,7 +66,7 @@ def test_stopped_3_days_of_14_kept_nothing_done_and_when_it_goes_is_said():
 
 def test_inside_the_last_day_warned():
     _, calls_, _ = case(EC2([box(stopped=days(13.5))]))
-    assert calls_ == "notify:Game PC will be deleted tomorrow,tag:ayis-stopped-warned=2026-10-12T00:02:00Z"
+    assert calls_ == "notify:Game PC will be deleted tomorrow,tag:ayis-stopped-warned=2026-10-26T00:02:00Z"
 
 
 def test_inside_the_last_day_warned_once():

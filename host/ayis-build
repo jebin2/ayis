@@ -205,6 +205,7 @@ class Supervisor:
         self.state = State(STATE_DIR + "/state.json")
         self.results = queue.Queue()
         self.procs = {}
+        self.procs_lock = threading.Lock()
 
     # -- the plan ------------------------------------------------------------
     def compat(self, line):
@@ -220,7 +221,7 @@ class Supervisor:
         return "#!/usr/bin/env bash\n" + self.prelude(env) + "\n" + body + "\n"
 
     # -- one attempt, in its own thread --------------------------------------
-    def attempt(self, stage, env):
+    def attempt(self, stage, env, attempt_num):
         name = stage["name"]
         log_path = "%s/%s.log" % (LOG_DIR, name)
         try:
@@ -244,44 +245,58 @@ class Supervisor:
             "HOME": os.environ.get("AYIS_BUILD_HOME", "/root"),
         })
         started, timed_out = time.time(), False
+        log = None
+        log_lock = threading.Lock()
+        log_closed = False
         try:
-            with open(log_path, "ab", buffering=0) as log:
-                log.write(("\n===== %s attempt %d =====\n" % (now(), self.state.stage(name)["attempts"])).encode())
-                p = subprocess.Popen([BASH, "-euxo", "pipefail", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     stdin=subprocess.DEVNULL, cwd="/", env=penv, start_new_session=True)
+            log = open(log_path, "ab", buffering=0)
+            log.write(("\n===== %s attempt %d =====\n" % (now(), attempt_num)).encode())
+            p = subprocess.Popen([BASH, "-euxo", "pipefail", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, cwd="/", env=penv, start_new_session=True)
+            with self.procs_lock:
                 self.procs[name] = p
 
-                def watchdog():
-                    nonlocal timed_out
-                    while p.poll() is None:
-                        if time.time() - started > stage["timeout"]:
-                            timed_out = True
-                            self.kill(p)
-                            return
-                        time.sleep(0.5)
+            def watchdog():
+                nonlocal timed_out
+                while p.poll() is None:
+                    if time.time() - started > stage["timeout"]:
+                        timed_out = True
+                        self.kill(p)
+                        return
+                    time.sleep(0.5)
 
-                threading.Thread(target=watchdog, daemon=True).start()
-                tail = []
+            threading.Thread(target=watchdog, daemon=True).start()
+            tail = []
 
-                def read():
-                    nonlocal tail
-                    for raw in iter(p.stdout.readline, b""):
-                        log.write(raw)
-                        line = raw.decode("utf-8", "replace").rstrip("\n")
-                        tail = (tail + [line])[-12:]
-                        self.line(name, line)
+            def read():
+                nonlocal tail
+                for raw in iter(p.stdout.readline, b""):
+                    with log_lock:
+                        if not log_closed:
+                            log.write(raw)
+                    line = raw.decode("utf-8", "replace").rstrip("\n")
+                    tail = (tail + [line])[-12:]
+                    self.line(name, line)
 
-                reader = threading.Thread(target=read, daemon=True)
-                reader.start()
-                rc = p.wait()
-                # A daemon the stage started can keep the pipe open for ever: the
-                # stage is over when its shell is, so what is left is given a moment.
-                reader.join(5)
+            reader = threading.Thread(target=read, daemon=True)
+            reader.start()
+            rc = p.wait()
+            # A daemon the stage started can keep the pipe open for ever: the
+            # stage is over when its shell is, so what is left is given a moment.
+            reader.join(5)
         except OSError as e:
             self.results.put((name, 127, False, str(e)))
             return
         finally:
-            self.procs.pop(name, None)
+            if log is not None:
+                with log_lock:
+                    log_closed = True
+                    try:
+                        log.close()
+                    except OSError:
+                        pass
+            with self.procs_lock:
+                self.procs.pop(name, None)
             try:
                 os.unlink(path)
             except OSError:
@@ -346,7 +361,9 @@ class Supervisor:
         self.events.emit("supervisor", "", "started", boot=boot_id())
 
         def terminate(*_):
-            for p in list(self.procs.values()):
+            with self.procs_lock:
+                procs = list(self.procs.values())
+            for p in procs:
                 self.kill(p)
             os._exit(143)
 
@@ -390,7 +407,7 @@ class Supervisor:
                 running[n] = True
                 self.events.emit("start", n, "", attempt=rec["attempts"])
                 st.save()
-                threading.Thread(target=self.attempt, args=(s, env), daemon=True).start()
+                threading.Thread(target=self.attempt, args=(s, env, rec["attempts"]), daemon=True).start()
             # Over when nothing runs, no result is waiting, and nothing is left to start
             # (a stage waiting out its retry pause is still pending).
             if not running and self.results.empty() and not any(st.stage(n)["state"] == "pending" for n in order):
@@ -475,7 +492,15 @@ class Supervisor:
                 self.compat("    " + l)
         self.events.emit("failed", "", "failed: %s; not run: %s" % (", ".join(failed) or "-", ", ".join(blocked) or "-"))
         write_atomic(COMPAT_RC, "1\n")
+        self.upload_logs("build-failed")
         return 0
+
+    def upload_logs(self, reason):
+        if os.path.exists("/usr/local/bin/ayis-collect-logs"):
+            try:
+                subprocess.call(["/usr/local/bin/ayis-collect-logs", "--upload", reason], timeout=15)
+            except Exception:
+                pass
 
     def last_tail(self, name):
         try:
@@ -528,6 +553,7 @@ def cmd_retry(args):
             rec.update({"state": "pending", "attempts": 0})
             rec.pop("not_before", None)
     st.data.pop("reported", None)
+    st.data.pop("complete", None)
     st.save()
     if not os.environ.get("AYIS_BUILD_NO_SYSTEMD"):
         subprocess.call(["systemctl", "restart", "ayis-build.service"])
@@ -553,7 +579,9 @@ def main():
             try:
                 Events(STATE_DIR + "/events.jsonl").emit("supervisor", "", "stopped by a fault in ayis-build itself: " + msg)
                 append_line(COMPAT_LOG, ">>> FAILED: the build supervisor stopped: " + msg)
-            except OSError:
+                if os.path.exists("/usr/local/bin/ayis-collect-logs"):
+                    subprocess.call(["/usr/local/bin/ayis-collect-logs", "--upload", "supervisor-fault"], timeout=15)
+            except Exception:
                 pass
             traceback.print_exc()
             return 1

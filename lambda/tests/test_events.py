@@ -275,3 +275,12 @@ def test_a_save_older_than_this_run_kept():
 
 def test_no_games_disk_nothing_to_do():
     assert disk(stopped_inst(disk=False), S3(SAVED_AFTER)) == "no-games-disk | -"
+
+
+def test_idle_stop_detected_via_state_reason_code():
+    inst = stopped_inst(reason="")
+    inst["StateReason"] = {
+        "Code": "Client.InstanceInitiatedShutdown",
+        "Message": "Client.InstanceInitiatedShutdown: Instance initiated shutdown",
+    }
+    assert disk(inst, S3(SAVED_AFTER)) == "deleted | head:steam/pushed.json,detach:vol-games,delete:vol-games"

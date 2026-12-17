@@ -142,6 +142,11 @@ func Sync(ctx context.Context, c SSM, env *config.Env) ([]Change, error) {
 	var changes []Change
 	var failed error
 	for _, k := range config.AccountKeys() {
+		if env.IsLocked(k) {
+			// A secret kept in a locked or disabled keychain must neither wipe SSM
+			// with "" nor be downgraded to plaintext in .env.
+			continue
+		}
 		here, hasHere := env.FileValue(k), env.FileHas(k)
 		there, hasThere := remote[k]
 		switch {

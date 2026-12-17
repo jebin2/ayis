@@ -46,7 +46,7 @@ func (d Deps) steamShutdown(ctx context.Context) {
 // same gate. The push is here and in destroy and nowhere else: there is no timer
 // and no pre-shutdown hook, so if this does not run, the games are gone. Which is
 // why a failure stops the stop rather than printing a note next to it.
-func (d Deps) Stop(ctx context.Context, args []string) int {
+func (d *Deps) Stop(ctx context.Context, args []string) int {
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {
 		case "--force":
@@ -85,7 +85,10 @@ func (d Deps) endSession(ctx context.Context) int {
 			"",
 			"Your games are mirrored to S3, so destroying costs a rebuild ("+d.Takes()+")",
 			"and nothing else.")
-		a := d.Ask.Ask("session-end", "[d] destroy (recommended)  [n] leave it running: ", "d", "d,n")
+		a := "d"
+		if !d.Sure {
+			a = d.Ask.Ask("session-end", "[d] destroy (recommended)  [n] leave it running: ", "d", "d,n")
+		}
 		switch a {
 		case "d", "D", "":
 			if d.Destroy == nil {
@@ -106,8 +109,25 @@ func (d Deps) endSession(ctx context.Context) int {
 // the one function every stop path goes through: `ayis stop`, the "stop instance
 // now?" prompt at the end of `ayis open`, and the pre-image stop in destroy.
 func (d Deps) down(ctx context.Context) int {
+	if d.Box.ID == "" {
+		d.Out.Echo("no box to stop")
+		return 0
+	}
 	if s, _ := d.Box.State(ctx); s == "stopped" {
 		d.Out.Echo("already stopped")
+		return 0
+	} else if s == "terminated" || s == "shutting-down" {
+		d.Out.Echo("box is already " + s)
+		return 0
+	} else if s == "stopping" {
+		d.Out.Say("box is already stopping - waiting for it to finish")
+		quiet := d.watchConsole(ctx)
+		stopped := d.Box.WaitState(ctx, "stopped", 600*time.Second)
+		quiet()
+		if !stopped {
+			return d.die("the box is still stopping - check: ayis status")
+		}
+		d.Out.Log("billing has ended")
 		return 0
 	}
 	if code := d.leaveOut(ctx); code != 0 {
@@ -126,6 +146,8 @@ func (d Deps) down(ctx context.Context) int {
 		}
 		d.Out.Log("WARNING: stopping without a mirror (--force) - games will be re-downloaded")
 	}
+	// Pull the machine's logs before AWS stops it so diagnostics survive locally.
+	d.saveBoxLogs(ctx, "stop")
 	// The save is over; what is left is AWS stopping the machine, a minute or more
 	// during which the last thing on screen used to be the save.
 	d.Out.Say("Stopping the machine at AWS (billing ends once it has stopped)")

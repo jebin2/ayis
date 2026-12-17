@@ -267,6 +267,10 @@ func (b Box) Stream(ctx context.Context, w io.Writer, command string) error {
 		return fmt.Errorf("'%s' is not on the tailnet", b.Node)
 	}
 	name, args := streamCommand(runtime.GOOS, b.sshArgs(ip, "10", command))
+	if runtime.GOOS == "windows" {
+		_, err := b.R.Run(ctx, local.Cmd{Name: name, Args: args, Combined: w})
+		return err
+	}
 	return b.R.Stream(ctx, w, name, args...)
 }
 

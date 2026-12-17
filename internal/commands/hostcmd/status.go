@@ -87,9 +87,9 @@ func (d Deps) Read(ctx context.Context, name string) State {
 	}
 	if d.Moonlight {
 		mctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		out, _ := d.Runner.Run(mctx, local.Cmd{Name: "moonlight", Args: []string{"list", ip}})
+		out, err := d.Runner.Run(mctx, local.Cmd{Name: "moonlight", Args: []string{"list", ip}})
 		cancel()
-		s.Paired = len(strings.TrimSpace(string(out))) > 0
+		s.Paired = err == nil && len(strings.TrimSpace(string(out))) > 0
 	}
 	return s
 }

@@ -51,12 +51,20 @@ if (( DATA_GB > 0 )); then
     mp=$(lsblk -no MOUNTPOINT "/dev/$n" | tr -d '[:space:]')
     if [[ -z $mp || $mp == /scratch2 ]]; then EXTRA="/dev/$n"; break; fi
   done
-  [[ -n $EXTRA ]] || { echo "the disk added for the games is not attached"; exit 1; }
-  blkid "$EXTRA" >/dev/null 2>&1 || mkfs.ext4 -q -F -m 0 -L ayisextra "$EXTRA"
-  mkdir -p /scratch2
-  mountpoint -q /scratch2 || mount -o noatime "$EXTRA" /scratch2
-  mkdir -p /scratch2/steam/steamapps/common
-  chown -R ubuntu:ubuntu /scratch2
+  if [[ -n $EXTRA ]]; then
+    blkid "$EXTRA" >/dev/null 2>&1 || mkfs.ext4 -q -F -m 0 -L ayisextra "$EXTRA"
+    mkdir -p /scratch2
+    mountpoint -q /scratch2 || mount -o noatime "$EXTRA" /scratch2
+    mkdir -p /scratch2/steam/steamapps/common
+    chown -R ubuntu:ubuntu /scratch2
+  elif [[ -f "${AYIS_READY_MARKER:-/var/lib/ayis-ready}" ]]; then
+    # After a build finishes, the extra disk may be removed with `ayis disk remove`
+    # while stopped. Do not fail boot (and block restore/shutdown services) when absent.
+    echo "no added games disk attached (removed or not requested)"
+  else
+    echo "the disk added for the games is not attached"
+    exit 1
+  fi
 fi
 EOF
 chmod 755 /usr/local/bin/mount-scratch.sh

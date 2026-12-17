@@ -22,6 +22,7 @@ import (
 	ayis "github.com/jebin2/ayis"
 	"github.com/jebin2/ayis/internal/ask"
 	"github.com/jebin2/ayis/internal/awscfg"
+	"github.com/jebin2/ayis/internal/boxlogs"
 	"github.com/jebin2/ayis/internal/commands/check"
 	"github.com/jebin2/ayis/internal/commands/limitscmd"
 	"github.com/jebin2/ayis/internal/commands/notify"
@@ -172,7 +173,7 @@ func New(ctx context.Context, get config.Lookup, env *config.Env, out *output.Ou
 			}
 			return rd.Current(ctx).Rule == "ENABLED", env.Int("GAME_WATCHDOG_IDLE_MIN")
 		},
-		Home: home, Cache: cache, Now: time.Now, Sleep: time.Sleep,
+		Home: home, Cache: cache, LogsDir: boxlogs.Dir(get), Now: time.Now, Sleep: time.Sleep,
 	}, nil
 }
 

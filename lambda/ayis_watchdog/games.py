@@ -64,7 +64,12 @@ def own_buckets(s3: Any) -> list[tuple[str, str | None]]:
         name = b.get("Name", "")
         if not name.startswith("ayis-library-"):
             continue
-        loc = s3.get_bucket_location(Bucket=name).get("LocationConstraint") or "us-east-1"
+        try:
+            loc = s3.get_bucket_location(Bucket=name).get("LocationConstraint") or "us-east-1"
+        except Exception:
+            continue
+        if loc == "EU":
+            loc = "eu-west-1"
         if name in (bucket, legacy, bucket_name(account, host, loc)):
             out.append((name, loc))
     return out
@@ -93,7 +98,7 @@ def read_index(c: Any, bucket: str) -> list[App]:
     """The games a bucket holds, from its index. No index is no games; an index
     that cannot be read is an error, never an empty list."""
     try:
-        body = c.get_object(Bucket=bucket, Key="steam/index.json")["Body"].read()
+        body = c.get_object(Bucket=bucket, Key="%s/index.json" % settings.PREFIX)["Body"].read()
     except Exception as exc:
         if error_code(exc) in ("NoSuchKey", "404", "NotFound"):
             return []
@@ -118,10 +123,10 @@ def delete_game(c: Any, bucket: str, app: App) -> int:
     appid = str(app.get("appid"))
     if not appid.isdigit():
         raise RuntimeError("refusing to delete a game with appid %r" % appid)
-    rounds, removed = settings.DELETE_ROUNDS, 0
-    for prefix in ("steam/steamapps/common/%s/" % game_dir(app),
-                   "steam/steamapps/compatdata/%s/" % appid,
-                   "steam/steamapps/shadercache/%s/" % appid):
+    rounds, removed, pfx = settings.DELETE_ROUNDS, 0, settings.PREFIX
+    for prefix in ("%s/steamapps/common/%s/" % (pfx, game_dir(app)),
+                   "%s/steamapps/compatdata/%s/" % (pfx, appid),
+                   "%s/steamapps/shadercache/%s/" % (pfx, appid)):
         for _ in range(rounds):
             page = c.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=1000)
             keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
@@ -133,9 +138,11 @@ def delete_game(c: Any, bucket: str, app: App) -> int:
             removed += len(keys)
         else:
             raise RuntimeError("%s still not empty after %d rounds" % (prefix, rounds))
-    c.delete_objects(Bucket=bucket, Delete={"Quiet": True, "Objects": [
-        {"Key": "steam/steamapps/appmanifest_%s.acf" % appid},
-        {"Key": "steam/meta/symlinks-%s.tsv" % appid}]})
+    meta_out = c.delete_objects(Bucket=bucket, Delete={"Quiet": True, "Objects": [
+        {"Key": "%s/steamapps/appmanifest_%s.acf" % (pfx, appid)},
+        {"Key": "%s/meta/symlinks-%s.tsv" % (pfx, appid)}]})
+    if meta_out and meta_out.get("Errors"):
+        raise RuntimeError("S3 refused to delete %d manifest/symlink objects" % len(meta_out["Errors"]))
     return removed
 
 
@@ -168,6 +175,7 @@ def expire_games(s3: Any, s3_for: Callable[[str], Any] | None, ssm: Any, now: da
                 say("archive: unused for %s - WOULD DELETE %s from s3://%s (dry run)" % (span(now - seen), label(a), bucket))
             if not stay:
                 say("archive: WOULD DELETE s3://%s (dry run)" % bucket)
+                deleted_buckets.append(bucket)
             deleted_games += due
             continue
         if not stay:
@@ -185,7 +193,7 @@ def expire_games(s3: Any, s3_for: Callable[[str], Any] | None, ssm: Any, now: da
             gone.add((bucket, str(a.get("appid"))))
             say("archive: unused for %s - DELETED %s from s3://%s (%d objects)" % (span(now - seen), label(a), bucket, n))
         if due:
-            c.put_object(Bucket=bucket, Key="steam/index.json", ContentType="application/json",
+            c.put_object(Bucket=bucket, Key="%s/index.json" % settings.PREFIX, ContentType="application/json",
                          Body=json.dumps({"apps": stay}, indent=1).encode())
     # A mark for a game that is gone would keep nothing; drop it so the next
     # copy of that game starts on the ordinary rule.

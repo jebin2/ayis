@@ -37,12 +37,19 @@ fi
 if aws_box || ! sunshine_native; then
   progress "installing sunshine"
   WANT=$(sunshine_package)
-  SUNSHINE_URL=$(curl -fsSL https://api.github.com/repos/LizardByte/Sunshine/releases/latest \
+  SUNSHINE_URL=$(curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 60 \
+    https://api.github.com/repos/LizardByte/Sunshine/releases/latest 2>/dev/null \
     | jq -r --arg w "$WANT" '.assets[] | select(.name | endswith($w)) | .browser_download_url' \
-    | head -1)
+    | head -1 || true)
+  if [[ -z $SUNSHINE_URL ]]; then
+    # Fallback when api.github.com hits anonymous 60 req/hr rate limit on shared EC2 IPs.
+    TAG=$(curl -fsSLI --retry 3 --retry-delay 2 -o /dev/null -w '%{url_effective}' \
+      https://github.com/LizardByte/Sunshine/releases/latest 2>/dev/null | sed 's#.*/##' || true)
+    [[ -n $TAG && $TAG != latest ]] && SUNSHINE_URL="https://github.com/LizardByte/Sunshine/releases/download/${TAG}/sunshine-${WANT}"
+  fi
   [[ -n $SUNSHINE_URL ]] || { echo ">>> FAILED: Sunshine publishes no package for this system ($WANT)"; exit 1; }
   SUNSHINE_PKG="/tmp/${SUNSHINE_URL##*/}"
-  curl -fsSL -o "$SUNSHINE_PKG" "$SUNSHINE_URL"
+  curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 -o "$SUNSHINE_PKG" "$SUNSHINE_URL"
   case $FAMILY in
     ubuntu|debian) apt-get install -y "$SUNSHINE_PKG" ;;
     arch)          pacman -U --noconfirm --needed "$SUNSHINE_PKG" ;;

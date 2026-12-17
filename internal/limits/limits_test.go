@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -103,6 +104,12 @@ func TestExtendMonthAdds(t *testing.T) {
 	}
 	if _, err := ExtendMonth(context.Background(), s, "ayis", 0, now); err == nil {
 		t.Error("0 hours is not an extension")
+	}
+	if _, err := ExtendMonth(context.Background(), s, "ayis", math.NaN(), now); err == nil {
+		t.Error("NaN must be rejected")
+	}
+	if _, err := ExtendMonth(context.Background(), s, "ayis", math.Inf(1), now); err == nil {
+		t.Error("+Inf must be rejected")
 	}
 	// Next month starts from nothing: the extra is this month's.
 	m, _ := ReadMonth(context.Background(), s, "ayis", 10, nil, now.AddDate(0, 1, 0))

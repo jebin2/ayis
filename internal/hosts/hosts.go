@@ -6,10 +6,12 @@ package hosts
 
 import (
 	"encoding/json"
+	"errors"
 	"github.com/jebin2/ayis/internal/local"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // Store is the file.
@@ -24,13 +26,27 @@ func PathFor(get func(string) (string, bool)) string {
 // Record is one machine, as a free map: setup adds fields as it learns them.
 type Record map[string]any
 
-func (s Store) all() map[string]Record {
+func (s Store) load() (map[string]Record, error) {
 	b, err := os.ReadFile(s.Path)
 	if err != nil {
-		return map[string]Record{}
+		if errors.Is(err, os.ErrNotExist) {
+			return map[string]Record{}, nil
+		}
+		return nil, err
+	}
+	if strings.TrimSpace(string(b)) == "" {
+		return map[string]Record{}, nil
 	}
 	d := map[string]Record{}
-	if json.Unmarshal(b, &d) != nil {
+	if err := json.Unmarshal(b, &d); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func (s Store) all() map[string]Record {
+	d, err := s.load()
+	if err != nil {
 		return map[string]Record{}
 	}
 	return d

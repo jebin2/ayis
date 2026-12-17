@@ -5,7 +5,7 @@
 progress "installing tailscale"
 # Installed and joined only when it is not already: a machine of yours may be on
 # the tailnet already, and joining it again would rename it.
-command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh
+command -v tailscale >/dev/null || curl -fsSL --retry 5 --retry-delay 3 --connect-timeout 20 --max-time 180 https://tailscale.com/install.sh | sh
 systemctl enable --now tailscaled >/dev/null 2>&1 || true
 if ! tailscale ip -4 >/dev/null 2>&1; then
 set +x   # don't trace the auth key into the log
@@ -13,7 +13,10 @@ set +x   # don't trace the auth key into the log
 # without an `ssh` section in the tailnet ACL those connections simply hang.
 # Plain sshd over the tailnet works with the EC2 key and needs no inbound rule,
 # because tunnelled traffic is decapsulated inside the host.
-tailscale up --authkey="$TS_AUTHKEY" --hostname="$TS_HOST"
+for _ts_try in 1 2 3; do
+  tailscale up --timeout=60s --authkey="$TS_AUTHKEY" --hostname="$TS_HOST" && break
+  sleep 5
+done
 set -x
 fi
 

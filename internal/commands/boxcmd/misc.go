@@ -71,9 +71,9 @@ func (d Deps) PairMoonlight(ctx context.Context) int {
 		return d.die("moonlight is not installed")
 	}
 	lctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	out, _ := d.R.Run(lctx, local.Cmd{Name: "moonlight", Args: []string{"list", ip}})
+	out, lerr := d.R.Run(lctx, local.Cmd{Name: "moonlight", Args: []string{"list", ip}})
 	cancel()
-	if len(strings.TrimSpace(string(out))) > 0 {
+	if lerr == nil && len(strings.TrimSpace(string(out))) > 0 {
 		d.Out.Log(fmt.Sprintf("already paired with %s (%s)", d.Box.Node, ip))
 		return 0
 	}

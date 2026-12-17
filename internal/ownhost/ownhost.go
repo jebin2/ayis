@@ -248,7 +248,8 @@ func (c Conn) InstallKey(ctx context.Context, target, password string) int {
 	if display == "" {
 		display = ":0"
 	}
-	remote := `sh -c 'umask 077; mkdir -p "$HOME/.ssh"; f="$HOME/.ssh/authorized_keys"; touch "$f"; [ -n "$1" ] || exit 3; grep -qxF "$1" "$f" || printf "%s\n" "$1" >> "$f"; grep -qxF "$1" "$f" || exit 3' _ '` + pub + `'`
+	qpub := strings.ReplaceAll(pub, "'", "'\\''")
+	remote := `sh -c 'umask 077; mkdir -p "$HOME/.ssh"; f="$HOME/.ssh/authorized_keys"; touch "$f"; [ -n "$1" ] || exit 3; grep -qxF "$1" "$f" || printf "%s\n" "$1" >> "$f"; grep -qxF "$1" "$f" || exit 3' _ '` + qpub + `'`
 	dest, port := SplitTarget(target)
 	args := []string{"-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=accept-new", "-o", "PubkeyAuthentication=no",
 		"-o", "PreferredAuthentications=password,keyboard-interactive", "-o", "NumberOfPasswordPrompts=1"}
@@ -267,8 +268,9 @@ func (c Conn) RemoveKey(ctx context.Context, target string) error {
 	if err != nil {
 		return nil //nolint:nilerr // no key of ours here: nothing to take off the machine
 	}
-	pub := strings.TrimSpace(string(b))
-	_, err = c.Raw(ctx, target, `sh -c 'f="$HOME/.ssh/authorized_keys"; [ -f "$f" ] || exit 0; grep -vxF "$1" "$f" > "$f.ayis"; cat "$f.ayis" > "$f"; rm -f "$f.ayis"' _ '`+pub+`'`, nil)
+	pub := strings.TrimSpace(strings.SplitN(string(b), "\n", 2)[0])
+	qpub := strings.ReplaceAll(pub, "'", "'\\''")
+	_, err = c.Raw(ctx, target, `sh -c 'f="$HOME/.ssh/authorized_keys"; [ -f "$f" ] || exit 0; grep -vxF "$1" "$f" > "$f.ayis"; cat "$f.ayis" > "$f"; rm -f "$f.ayis"' _ '`+qpub+`'`, nil)
 	return err
 }
 

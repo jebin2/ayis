@@ -34,7 +34,7 @@ script() { # script <DATA_GB>
   sed -n "/mount-scratch.sh <<'EOF'/,/^EOF$/p" lib/bootstrap.d/12-scratch.sh | sed '1d;$d' \
     | sed "s#__AYIS_DATA_GB__#$1#; s#/scratch#$T/scratch#g" > "$T/ms.sh"
 }
-run() { LOG="$T/log" PATH="$T/bin:$PATH" DISKS="$DISKS" bash "$T/ms.sh" >"$T/out" 2>&1; echo $?; }
+run() { LOG="$T/log" AYIS_READY_MARKER="$T/ayis-ready" PATH="$T/bin:$PATH" DISKS="$DISKS" bash "$T/ms.sh" >"$T/out" 2>&1; echo $?; }
 # root, the machine's own drive, and (when one was added) the games disk.
 OWN_ONLY='nvme0n1 Amazon Elastic Block Store\nnvme1n1 Amazon EC2 NVMe Instance Storage\n'
 WITH_EXTRA='nvme0n1 Amazon Elastic Block Store\nnvme1n1 Amazon EC2 NVMe Instance Storage\nnvme2n1 Amazon Elastic Block Store\n'
@@ -68,8 +68,15 @@ check "not formatted again"      "$(grep -c MKFS "$T/log" || true)" "0"
 unset DATA_MOUNT FORMATTED MOUNTED
 
 echo "5. a games disk that never attached"
-DISKS=$OWN_ONLY; rm -f "$T/log"
+DISKS=$OWN_ONLY; rm -f "$T/log" "$T/ayis-ready"
 check "fails loudly"             "$(run)" "1"
 check "  and says why"           "$(grep -c 'not attached' "$T/out")" "1"
+
+echo "6. after build (ayis-ready present), a removed games disk does not break boot"
+touch "$T/ayis-ready"
+DISKS=$OWN_ONLY; rm -f "$T/log"
+check "boots cleanly"            "$(run)" "0"
+check "  and says why"           "$(grep -c 'removed or not requested' "$T/out")" "1"
+rm -f "$T/ayis-ready"
 
 echo; echo "mount-scratch: $pass passed, $fail failed"; [[ $fail -eq 0 ]]

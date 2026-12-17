@@ -32,11 +32,15 @@ type Client struct {
 	URL func(ip, path string) string
 }
 
+var defaultHTTPClient = &http.Client{
+	Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+}
+
 func (c Client) client() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	return defaultHTTPClient
 }
 
 func (c Client) url(ip, path string) string {

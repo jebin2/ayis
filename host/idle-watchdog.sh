@@ -104,7 +104,7 @@ delta_since() { # delta_since <name> <current>; bytes since the last run
 
 # The public interface is whatever the default route uses - ens5 on Nitro, but
 # do not hard-code it.
-WAN=$(ip route show default 2>/dev/null | awk '{print $5; exit}')
+WAN=$(ip route show default 2>/dev/null | awk 'NR==1{print $5}')
 WAN="${WAN:-eth0}"
 
 tx_delta=$(delta_since tx "$(counter "$IFACE" tx)")
@@ -170,6 +170,7 @@ if (( idle >= IDLE_LIMIT )); then
   # Only a failure is worth a message from here: the cloud watchdog already says
   # the idle box is going, and one message per shutdown is enough.
   [[ -z $unsaved ]] || notify "Your latest games were not saved" "$unsaved"
+  [[ -x /usr/local/bin/ayis-collect-logs ]] && /usr/local/bin/ayis-collect-logs --upload idle-shutdown >/dev/null 2>&1 || true
   logger -t idle-watchdog "shutting down"
   "$SHUTDOWN_BIN" -h now "idle watchdog"
 fi

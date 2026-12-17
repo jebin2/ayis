@@ -160,7 +160,10 @@ func volumeGB(ctx context.Context, c DiskAPI, vol string) (int, error) {
 // df is the size and use of the games' space, in GB, as the machine sees it:
 // the games disk or the machine's own drive, and the disk added beside it.
 func (d Deps) df(ctx context.Context) (total, used float64, ok bool) {
-	out, err := d.Box.SSH(ctx, "df -B1 --output=size,used "+gamesMount+" "+extraMount+" 2>/dev/null | tail -n +2", nil)
+	// Only count mounts that are actually mounted, so an empty /scratch2 dir on
+	// the root disk after `ayis disk remove` never adds the 50 GB root disk.
+	cmd := "for m in " + gamesMount + " " + extraMount + "; do mountpoint -q \"$m\" 2>/dev/null && df -B1 --output=size,used \"$m\" 2>/dev/null | tail -n +2; done"
+	out, err := d.Box.SSH(ctx, cmd, nil)
 	if err != nil {
 		return 0, 0, false
 	}
@@ -418,9 +421,13 @@ func (d Deps) makeAndAttach(ctx context.Context, c DiskAPI, zone string, gb int)
 	return vol, 0
 }
 
-// dropVolume deletes a disk that could not be put to use, rather than leave it billing.
+// dropVolume detaches (if still attached) and deletes a disk that could not be
+// put to use, rather than leave it billing.
 func (d Deps) dropVolume(ctx context.Context, c DiskAPI, vol string) {
-	if _, err := c.DeleteVolume(context.WithoutCancel(ctx), &ec2.DeleteVolumeInput{VolumeId: aws.String(vol)}); err != nil {
+	cctx := context.WithoutCancel(ctx)
+	_, _ = c.DetachVolume(cctx, &ec2.DetachVolumeInput{VolumeId: aws.String(vol)})
+	_ = d.waitVolume(cctx, c, vol, "available")
+	if _, err := c.DeleteVolume(cctx, &ec2.DeleteVolumeInput{VolumeId: aws.String(vol)}); err != nil {
 		d.Out.LogAs("warn", "the new disk could not be removed again; it is tagged for ayis, and ayis destroy takes it")
 	}
 }
@@ -501,9 +508,10 @@ for i in $(seq 1 30); do
 done
 [ -n "$dev" ] || { echo "the new disk did not show up on the game PC"; exit 1; }
 sudo blkid "$dev" >/dev/null 2>&1 || sudo mkfs.ext4 -q -F -m 0 -L ayisextra "$dev"
+sudo udevadm settle 2>/dev/null || true
 sudo mkdir -p /scratch2
 grep -q '^LABEL=ayisextra ' /etc/fstab || echo 'LABEL=ayisextra /scratch2 ext4 defaults,noatime,nofail 0 2' | sudo tee -a /etc/fstab >/dev/null
-mountpoint -q /scratch2 || sudo mount /scratch2
+mountpoint -q /scratch2 || sudo mount /scratch2 || sudo mount -o noatime "$dev" /scratch2
 sudo mkdir -p /scratch2/steam/steamapps/common
 sudo chown -R ubuntu:ubuntu /scratch2`
 

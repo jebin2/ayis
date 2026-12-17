@@ -36,7 +36,8 @@ entry = ('\t"%d"\n\t{\n\t\t"path"\t\t"%s"\n\t\t"label"\t\t""\n' % (n, lib)
          '\t\t"update_clean_bytes_tally"\t\t"0"\n\t\t"time_last_update_verified"\t\t"0"\n'
          '\t\t"apps"\n\t\t{\n\t\t}\n\t}\n')
 i = s.rstrip().rfind('}')
-open(p, 'w').write(s[:i] + entry + s[i:])
+if i >= 0:
+    open(p, 'w').write(s[:i] + entry + s[i:])
 PY
   done
   say "added $LIB to Steam's folders"

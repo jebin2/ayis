@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +27,13 @@ func (e *Env) Has(key string) bool {
 // A secret goes to the OS store when there is one, and .env holds "@keychain";
 // a store that refuses it leaves it in .env, as before there was a store.
 func (e *Env) Set(key, value string) error {
-	stored, _ := e.keep(key, value)
+	wasVault := e.rawFileValue(key) == InVault
+	stored, verr := e.keep(key, value)
+	if verr != nil && wasVault && value != "" {
+		// Never silently downgrade a secret already stored in the OS keychain into
+		// plaintext .env when the keychain is locked or refusing writes.
+		return verr
+	}
 	if err := rewrite(e.File, key, &stored); err != nil {
 		return err
 	}
@@ -51,7 +58,11 @@ func rewrite(path, key string, value *string) error {
 		return err
 	}
 	var keep []string
-	if f, err := os.Open(path); err == nil {
+	f, err := os.Open(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 		for sc.Scan() {
@@ -59,7 +70,11 @@ func rewrite(path, key string, value *string) error {
 				keep = append(keep, sc.Text())
 			}
 		}
+		serr := sc.Err()
 		_ = f.Close()
+		if serr != nil {
+			return serr
+		}
 	}
 	if value != nil {
 		keep = append(keep, key+"="+*value)
@@ -93,7 +108,10 @@ func rewrite(path, key string, value *string) error {
 // and "@keychain" is not one.
 func (e *Env) FileValue(key string) string {
 	v := e.rawFileValue(key)
-	if v == InVault && e.vault != nil {
+	if v == InVault {
+		if e.vault == nil {
+			return ""
+		}
 		if s, err := e.vault.Get(key); err == nil {
 			return s
 		}

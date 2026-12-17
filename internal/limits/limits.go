@@ -150,7 +150,7 @@ func ReadMonth(ctx context.Context, c SSM, host string, capHours int, running []
 			return m, err
 		}
 		if ok {
-			if m.ExtraHours, err = strconv.ParseFloat(x, 64); err != nil {
+			if m.ExtraHours, err = strconv.ParseFloat(x, 64); err != nil || math.IsNaN(m.ExtraHours) || math.IsInf(m.ExtraHours, 0) || m.ExtraHours < 0 {
 				return m, fmt.Errorf("the month's extra hours are unreadable: %q", x)
 			}
 		}
@@ -164,7 +164,7 @@ func ReadMonth(ctx context.Context, c SSM, host string, capHours int, running []
 // ExtendMonth adds hours to this month's cap only. Next month starts at the
 // setting again: extending is a decision for this month, not a new limit.
 func ExtendMonth(ctx context.Context, c SSM, host string, hours float64, now time.Time) (float64, error) {
-	if hours <= 0 || hours > 744 {
+	if math.IsNaN(hours) || math.IsInf(hours, 0) || hours <= 0 || hours > 744 {
 		return 0, fmt.Errorf("hours must be between 1 and 744, not %g", hours)
 	}
 	cur := 0.0
@@ -173,7 +173,7 @@ func ExtendMonth(ctx context.Context, c SSM, host string, hours float64, now tim
 		return 0, err
 	}
 	if ok {
-		if cur, err = strconv.ParseFloat(raw, 64); err != nil {
+		if cur, err = strconv.ParseFloat(raw, 64); err != nil || math.IsNaN(cur) || math.IsInf(cur, 0) || cur < 0 {
 			return 0, fmt.Errorf("the month's extra hours are unreadable: %q", raw)
 		}
 	}

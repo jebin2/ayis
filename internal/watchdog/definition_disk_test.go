@@ -14,7 +14,7 @@ func TestThePolicyMayDropOnlyThisHostsGamesDisk(t *testing.T) {
 	doc := string(b)
 	for _, want := range []string{
 		`"Sid":"DropTheGamesDiskAfterAnIdleStop"`, `"ec2:DetachVolume","ec2:DeleteVolume"`,
-		`"arn:aws:ec2:ap-south-1:123456789012:volume/*"`, `"ec2:ResourceTag/Name":"ayis"`,
+		`"arn:aws:ec2:*:123456789012:volume/*"`, `"ec2:ResourceTag/Name":"ayis"`,
 		`"Sid":"ReadTheSavedMarker"`, `"Resource":"arn:aws:s3:::ayis-library-abc/*pushed.json"`, `"ec2:DescribeVolumes"`,
 	} {
 		if !strings.Contains(doc, want) {

@@ -79,3 +79,20 @@ func (e *Env) MoveSecrets() ([]string, error) {
 
 // InVault says whether .env says this secret is kept in the OS store.
 func (e *Env) InVault(key string) bool { return e.rawFileValue(key) == InVault }
+
+// IsLocked reports whether .env says key lives in the OS store, yet the store
+// is disabled or failed to return it (so callers must not push "" or overwrite it).
+func (e *Env) IsLocked(key string) bool {
+	if e.rawFileValue(key) != InVault {
+		return false
+	}
+	if e.vault == nil {
+		return true
+	}
+	for _, k := range e.locked {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}

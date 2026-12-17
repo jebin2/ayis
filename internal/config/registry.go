@@ -100,7 +100,7 @@ func Validate(key, value string) string {
 	if !ok {
 		return fmt.Sprintf("unknown setting '%s'", key)
 	}
-	if strings.Contains(value, "\n") {
+	if strings.ContainsAny(value, "\r\n") {
 		return "a setting cannot contain a newline"
 	}
 	switch s.Kind {
@@ -113,7 +113,7 @@ func Validate(key, value string) string {
 			return fmt.Sprintf("must be at least %d", min)
 		}
 	case "choice":
-		if !strings.Contains(","+s.Rule+",", ","+value+",") {
+		if strings.Contains(value, ",") || !strings.Contains(","+s.Rule+",", ","+value+",") {
 			return "must be one of: " + strings.ReplaceAll(s.Rule, ",", ", ")
 		}
 	case "secret":

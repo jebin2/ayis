@@ -220,18 +220,47 @@ app_bytes() { # app_bytes <installdir> <appid>
 # the box even exists. Read with the AWS CLI on the laptop, s5cmd here.
 index_get() { "$S5" cat "$S3/index.json" 2>/dev/null || echo '{"apps":[]}'; }
 
+# Strict read for writes and restores: treats a missing index (first run) as
+# empty, but fails on transient S3/network/credential errors so a blip never
+# wipes index.json on push/forget or fakes an empty restore on pull.
+index_get_strict() {
+  local tmp err rc=0
+  tmp=$(mktemp) || return 1
+  "$S5" cat "$S3/index.json" > "$tmp" 2> "$tmp.err" || rc=$?
+  if (( rc == 0 )); then
+    cat "$tmp"
+    rm -f "$tmp" "$tmp.err"
+    return 0
+  fi
+  err=$(cat "$tmp.err" 2>/dev/null || true)
+  rm -f "$tmp" "$tmp.err"
+  if [[ -z ${err//[[:space:]]/} ]] || printf '%s' "$err" | grep -qiE 'NoSuchKey|NotFound|not found|no object found|404'; then
+    echo '{"apps":[]}'
+    return 0
+  fi
+  log "ERROR: could not read index.json from S3: $(printf '%s' "$err" | head -n 1)"
+  return 1
+}
+
 index_put() { # index_put <json>
-  local t; t=$(mktemp)
+  local t rc=0 err
+  t=$(mktemp) || return 1
   printf '%s\n' "$1" > "$t"
-  "$S5" cp "$t" "$S3/index.json" >/dev/null 2>&1 || log "WARNING: could not write the index"
+  if ! err=$("$S5" cp "$t" "$S3/index.json" 2>&1); then
+    rc=1
+    log "WARNING: could not write the index: $(printf '%s' "$err" | head -n 1)"
+  fi
   rm -f "$t"
+  return "$rc"
 }
 
 # Merge the apps just pushed into whatever the index already holds, so pushing
 # one game does not erase the record of the others - the same rule the object
 # sync follows.
 index_merge() { # index_merge <appid> <installdir> <name> <bytes>
-  index_get | python3 -c '
+  local cur
+  cur=$(index_get_strict) || return 1
+  printf '%s' "$cur" | python3 -c '
 import json,sys,time
 appid,installdir,name,size = sys.argv[1:5]
 try:    d=json.load(sys.stdin)
@@ -244,7 +273,9 @@ print(json.dumps({"apps":apps},indent=1))' "$1" "$2" "$3" "$4"
 }
 
 index_drop() { # index_drop <appid>
-  index_get | python3 -c '
+  local cur
+  cur=$(index_get_strict) || return 1
+  printf '%s' "$cur" | python3 -c '
 import json,sys
 appid=sys.argv[1]
 try:    d=json.load(sys.stdin)
@@ -313,7 +344,7 @@ cmd_pull() {
   else
     account_pull
   fi
-  touch "$STATE/account-done"
+  boot_id > "$STATE/account-done"
 
   if [[ $want == none ]]; then
     log "AYIS_APPS=none - restoring nothing by request (the box is for something else)"
@@ -321,7 +352,11 @@ cmd_pull() {
     return 0
   fi
 
-  local idx; idx=$(index_get)
+  local idx
+  if ! idx=$(index_get_strict); then
+    log "restore aborted - could not read archive index from S3"
+    return 1
+  fi
   local chosen
   chosen=$(printf '%s' "$idx" | python3 -c '
 import json,sys
@@ -433,10 +468,16 @@ for a in sel: print("%s\t%s\t%s\t%s" % (a["appid"], a.get("installdir",""), a.ge
       # prefixes, and s5cmd says so as an ERROR; that is not a clue to anything.
       # For the game's own files it still is.
       local quiet='^$'; [[ $pair == common/* ]] || quiet='^$|no object found'
-      if ! "$S5" --numworkers "$WORKERS" sync --size-only "${TUNE[@]}" "$src" "$dst" 2>&1 \
-           | grep -vE "$quiet" | tail -5 | sed 's/^/    s5cmd: /'; then :; fi
-      # PIPESTATUS[0], not $?, which is the sed at the end of that pipeline.
-      (( ${PIPESTATUS[0]:-0} == 0 )) || { rc=1; log "  FAILED syncing $pair"; }
+      local s5_rc=0
+      "$S5" --numworkers "$WORKERS" sync --size-only "${TUNE[@]}" "$src" "$dst" 2>&1 \
+        | grep -vE "$quiet" | tail -5 | sed 's/^/    s5cmd: /' || s5_rc=${PIPESTATUS[0]}
+      # For compatdata/shadercache, s5cmd exits non-zero solely because no objects exist yet;
+      # only treat a real failure (or common/* failure) as an error.
+      if (( s5_rc != 0 )); then
+        if [[ $pair == common/* ]] || "$S5" ls "$src" >/dev/null 2>&1; then
+          rc=1; log "  FAILED syncing $pair"
+        fi
+      fi
     done
     symlinks_restore "$id"
 
@@ -635,6 +676,10 @@ fresh_push() {
       return 1
     fi
   done
+  local acct_f
+  for acct_f in "$STEAM_BASE/$STEAM_DIR/config/config.vdf" "$STEAM_BASE/$STEAM_DIR/config/loginusers.vdf"; do
+    [[ -f $acct_f && $acct_f -nt $f ]] && return 1
+  done
   return 0
 }
 
@@ -667,18 +712,19 @@ cmd_push() {
   # a session that restored no games is exactly the one whose login is new.
   account_push
 
+  # The library must have been restored on THIS boot. Weaker than it was, now
+  # that an absent app is never deleted - but it still stops a half-restored
+  # game overwriting a complete one. Checked before taking down pushed.json so a
+  # refused push never erases a prior clean save's marker.
+  if ! restored && (( ! force )); then
+    die "the library was not restored on this boot; push would overwrite the archive with a partial copy (--force overrides)"
+  fi
+
   # "Everything on this machine is in the archive" is a claim, and only a push
   # that finished clean may make it. The marker is taken down first, so a push
   # that dies, is skipped or is cut off leaves none: the laptop reads its absence
   # as "not safe to remove the games disk".
   "$S5" rm "$S3/pushed.json" >/dev/null 2>&1 || true
-
-  # The library must have been restored on THIS boot. Weaker than it was, now
-  # that an absent app is never deleted - but it still stops a half-restored
-  # game overwriting a complete one.
-  if ! restored && (( ! force )); then
-    die "the library was not restored on this boot; push would overwrite the archive with a partial copy (--force overrides)"
-  fi
 
   local lib0="$LIB" libs; libs=$(all_libs)
   local pushed_ids=" " any=0 bad=0
@@ -686,7 +732,11 @@ cmd_push() {
   (( verify )) && strategy=()
   # Read once: the index is re-written inside the loop, and re-reading it per
   # app would compare against a figure this same push just updated.
-  local idx_cache; idx_cache=$(index_get)
+  local idx_cache
+  if ! idx_cache=$(index_get_strict); then
+    log "push aborted - could not read archive index from S3 (refusing to overwrite index)"
+    return 1
+  fi
   local id dir name bytes archived t0 n=0
   t0=$(date +%s)
   for LIB in $libs; do
@@ -734,24 +784,36 @@ print(next((a.get("bytes",0) for a in apps if str(a.get("appid"))==appid), 0))' 
       # Steam a game it believes is complete and which fails at launch, and the
       # repair is a verify pass that re-downloads the lot. Manifest last means an
       # interrupted push leaves no manifest, so the game simply is not there.
-      local ok=1 src
+      local ok=1 src pout
       for pair in "common/$dir" "compatdata/$id" "shadercache/$id"; do
         src="$LIB/steamapps/$pair"
         [[ -d $src ]] || continue
         # --delete INSIDE this app's prefix only. A file removed from the game is
         # propagated; a game that is not installed is never touched.
-        "$S5" --numworkers "$WORKERS" sync --delete "${strategy[@]}" "${TUNE[@]}" \
-          "${EXCLUDES[@]}" "$src/" "$S3/steamapps/$pair/" >/dev/null 2>&1 \
-          || { ok=0; log "  WARNING: $pair did not sync cleanly"; }
+        if ! pout=$("$S5" --numworkers "$WORKERS" sync --delete "${strategy[@]}" "${TUNE[@]}" \
+          "${EXCLUDES[@]}" "$src/" "$S3/steamapps/$pair/" 2>&1); then
+          ok=0
+          log "  WARNING: $pair did not sync cleanly"
+          printf '%s\n' "$pout" | grep -vE '^(cp |sync |rm )' | tail -5 | sed 's/^/    s5cmd: /'
+        fi
       done
       symlinks_record "$id" "$dir"
       if (( ok )); then
-        "$S5" cp "$LIB/steamapps/appmanifest_$id.acf" "$S3/steamapps/" >/dev/null 2>&1 || ok=0
+        if ! pout=$("$S5" cp "$LIB/steamapps/appmanifest_$id.acf" "$S3/steamapps/" 2>&1); then
+          ok=0
+          log "  WARNING: appmanifest_$id.acf did not upload"
+          printf '%s\n' "$pout" | tail -3 | sed 's/^/    s5cmd: /'
+        fi
       fi
       if (( ok )); then
-        index_put "$(index_merge "$id" "$dir" "$name" "$bytes")"
-        n=$((n+1))
-      else
+        local merged
+        if merged=$(index_merge "$id" "$dir" "$name" "$bytes") && index_put "$merged"; then
+          n=$((n+1))
+        else
+          ok=0
+        fi
+      fi
+      if (( ! ok )); then
         # No manifest and no index entry: the half-uploaded files are wasted
         # space, not a trap. The next push completes them; `forget` clears them.
         "$S5" rm "$S3/steamapps/appmanifest_$id.acf" >/dev/null 2>&1 || true
@@ -776,8 +838,11 @@ print(next((a.get("bytes",0) for a in apps if str(a.get("appid"))==appid), 0))' 
     # This boot, this moment, everything saved: the save on the way down may stand
     # on it (fresh_push) rather than check every file again.
     printf '%s %s\n' "$(boot_id)" "$(date +%s)" > "$STATE/pushed-clean"
-  else log "$bad game(s) were not saved - the archive does not yet hold everything"; fi
+  else
+    log "$bad game(s) were not saved - the archive does not yet hold everything"
+  fi
   log "pushed $n game(s) in $(( $(date +%s) - t0 ))s"
+  (( bad == 0 ))
 }
 
 # --- list --------------------------------------------------------------------
@@ -833,7 +898,10 @@ for a in apps:
   done
   "$S5" rm "$S3/steamapps/appmanifest_$id.acf" >/dev/null 2>&1 || true
   "$S5" rm "$S3/meta/symlinks-$id.tsv" >/dev/null 2>&1 || true
-  index_put "$(index_drop "$id")"
+  local dropped
+  if dropped=$(index_drop "$id"); then
+    index_put "$dropped" || true
+  fi
   log "forgot $name ($id) - $(hb "$bytes") of storage stops billing"
 }
 

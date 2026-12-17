@@ -1,9 +1,11 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -134,5 +136,42 @@ func TestSetKeepsOtherLinesAndTheMode(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(f), ".env-*")); len(left) != 0 {
 		t.Errorf("temp files left: %v", left)
+	}
+}
+
+type failingVault struct{}
+
+func (failingVault) Get(string) (string, error) { return "", errors.New("keyring locked") }
+func (failingVault) Set(string, string) error   { return errors.New("keyring locked") }
+func (failingVault) Delete(string) error        { return errors.New("keyring locked") }
+
+func TestLockedKeychainNeverLeaksSentinelOrDowngrades(t *testing.T) {
+	f := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(f, []byte("TAILSCALE_API_KEY=@keychain\nGAME_REGION=ap-south-1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := Load(lookup(map[string]string{"AYIS_ENV_FILE": f}), "")
+	// Without UseVault, @keychain must never leak as a literal credential.
+	if got := e.Get("TAILSCALE_API_KEY"); got != "" {
+		t.Errorf("sentinel leaked from Get: %q", got)
+	}
+	if got := e.FileValue("TAILSCALE_API_KEY"); got != "" {
+		t.Errorf("sentinel leaked from FileValue: %q", got)
+	}
+	if !e.IsLocked("TAILSCALE_API_KEY") {
+		t.Error("expected IsLocked without vault")
+	}
+	// With a failing vault, InRegion must preserve vault/locked state, and Set must refuse plaintext downgrade.
+	e.UseVault(failingVault{})
+	sub := e.InRegion("eu-west-1")
+	if !sub.IsLocked("TAILSCALE_API_KEY") || sub.Get("TAILSCALE_API_KEY") != "" {
+		t.Errorf("InRegion lost locked state: locked=%v val=%q", sub.IsLocked("TAILSCALE_API_KEY"), sub.Get("TAILSCALE_API_KEY"))
+	}
+	if err := e.Set("TAILSCALE_API_KEY", "tskey-api-secret"); err == nil {
+		t.Fatal("expected Set to refuse downgrading an @keychain secret to plaintext")
+	}
+	b, _ := os.ReadFile(f)
+	if strings.Contains(string(b), "tskey-api-secret") {
+		t.Errorf("secret was written in plaintext to .env: %q", string(b))
 	}
 }

@@ -12,7 +12,8 @@
 # A virtual screen for the AWS box's GPU, which has no monitor. A machine of yours has its own display set up.
 if aws_box; then
 progress "configuring headless X"
-BDF=$(lspci -d 10de: -mm | awk 'NR==1{print $1}')
+BDF=$(lspci -d 10de: -mm | awk '/VGA|3D/{print $1; exit}')
+[[ -n ${BDF:-} ]] || BDF=$(lspci -d 10de: -mm | awk 'NR==1{print $1}')
 [[ $BDF == *:*:* ]] && BDF=${BDF#*:}   # drop the domain prefix if lspci emits one
 BUS=$((16#${BDF%%:*}))
 REST=${BDF#*:}

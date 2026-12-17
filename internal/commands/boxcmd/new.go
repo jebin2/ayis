@@ -17,6 +17,7 @@ import (
 	"github.com/jebin2/ayis/internal/ask"
 	"github.com/jebin2/ayis/internal/awscfg"
 	"github.com/jebin2/ayis/internal/box"
+	"github.com/jebin2/ayis/internal/boxlogs"
 	"github.com/jebin2/ayis/internal/commands/limitscmd"
 	"github.com/jebin2/ayis/internal/commands/watchdog"
 	"github.com/jebin2/ayis/internal/config"
@@ -62,6 +63,7 @@ func New(ctx context.Context, get config.Lookup, env *config.Env, out *output.Ou
 		Takes:         func() string { return takes(cache) },
 		Limits:        func(ctx context.Context) string { return limitscmd.Check(ctx, env) },
 		MoonlightConf: filepath.Join(home, ".config", "Moonlight Game Streaming Project", "Moonlight.conf"),
+		LogsDir:       boxlogs.Dir(get),
 	}
 	return d, client, nil
 }
@@ -112,7 +114,10 @@ func NewDestroyDeps(ctx context.Context, env *config.Env, client *ec2.Client, ou
 		}
 		c, err := awscfg.New(context.Background(), r)
 		if err != nil {
-			c = cfg
+			out.Log("could not load AWS config for " + r + ": " + err.Error())
+			fallback := cfg.Copy()
+			fallback.Region = r
+			return fallback
 		}
 		clients[r] = c
 		return c
@@ -152,7 +157,8 @@ func NewDestroyDeps(ctx context.Context, env *config.Env, client *ec2.Client, ou
 		Lib: library.Library{S3: store, Host: host, Region: home, Account: acct, Bucket: env.Get("GAME_S3_BUCKET")}}, nil
 }
 
-// WithDestroy lets a spot box's stop turn into a destroy.
+// WithDestroy lets a spot box's stop turn into a destroy, preserving --force
+// (and d.Skip, already set on *d).
 func (d *Deps) WithDestroy(env *config.Env, client *ec2.Client) {
 	d.Destroy = func(ctx context.Context) int {
 		x, err := NewDestroyDeps(ctx, env, client, d.Out)
@@ -160,6 +166,10 @@ func (d *Deps) WithDestroy(env *config.Env, client *ec2.Client) {
 			d.Out.Fail(err)
 			return 1
 		}
-		return d.DestroyBox(ctx, x, nil)
+		var args []string
+		if d.Force {
+			args = append(args, "--force")
+		}
+		return d.DestroyBox(ctx, x, args)
 	}
 }

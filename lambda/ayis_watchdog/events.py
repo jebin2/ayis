@@ -72,7 +72,12 @@ def drop_games_disk(ec2: Any, s3: Any, inst: Inst, sleep: Callable[[float], None
     """
     sleep = sleep or time.sleep
     iid = inst.get("InstanceId", "")
-    if "InstanceInitiatedShutdown" not in (inst.get("StateTransitionReason") or ""):
+    reason = " ".join(filter(None, [
+        inst.get("StateTransitionReason") or "",
+        (inst.get("StateReason") or {}).get("Code") or "",
+        (inst.get("StateReason") or {}).get("Message") or "",
+    ]))
+    if "InstanceInitiatedShutdown" not in reason:
         return "not-an-idle-stop"
     vol = next((m.get("Ebs", {}).get("VolumeId") for m in inst.get("BlockDeviceMappings", [])
                 if m.get("DeviceName") == settings.GAMES_DISK_DEVICE and m.get("Ebs")), None)

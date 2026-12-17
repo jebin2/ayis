@@ -17,7 +17,7 @@ home=${AYIS_FETCH_HOME:-$(getent passwd "$user" | cut -d: -f6)}
 dir=$home/.local/share/Steam
 as_user() { if [ "$(id -u)" = 0 ]; then sudo -u "$user" -H "$@"; else "$@"; fi; }
 
-if [ -d "$dir/ubuntu12_64" ]; then echo "the Steam client is already here"; exit 0; fi
+if [ -f "$dir/.ayis-client-unpacked" ] && [ -d "$dir/ubuntu12_64" ]; then echo "the Steam client is already here"; exit 0; fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 chmod 755 "$tmp"
 
@@ -36,12 +36,19 @@ if tar -I zstd -tf "$tmp/steam-client.tar.zst" | grep -vE '^Steam(/|$)' | grep .
   exit 3
 fi
 
-as_user mkdir -p "$home/.local/share" "$home/.steam"
-if ! as_user tar -I zstd -xf "$tmp/steam-client.tar.zst" -C "$home/.local/share"; then
-  rm -rf "$dir"
+# Unpack into an isolated staging directory first so a failed unpack never
+# deletes or corrupts a Steam login already restored concurrently into $dir.
+stage="$tmp/stage"
+mkdir -p "$stage"
+chmod 755 "$stage"
+if ! tar -I zstd -xf "$tmp/steam-client.tar.zst" -C "$stage"; then
   echo "the Steam client archive could not be unpacked - not used"
   exit 3
 fi
+as_user mkdir -p "$dir" "$home/.steam"
+cp -a "$stage/Steam/." "$dir/"
+if [ "$(id -u)" = 0 ]; then chown -R "$user:$user" "$dir"; fi
+as_user touch "$dir/.ayis-client-unpacked"
 # What Steam makes the first time it runs, pointing at the folder.
 as_user ln -sfn "$dir" "$home/.steam/steam"
 as_user ln -sfn "$dir" "$home/.steam/root"

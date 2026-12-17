@@ -236,7 +236,7 @@ func (b Block) Unblock(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if a != nil && a.Status == budgetstypes.ActionStatusExecutionSuccess {
+	if a != nil && (a.Status == budgetstypes.ActionStatusExecutionSuccess || a.Status == budgetstypes.ActionStatusExecutionInProgress) {
 		if _, err := b.Budgets.ExecuteBudgetAction(ctx, &budgets.ExecuteBudgetActionInput{AccountId: aws.String(b.Account), BudgetName: aws.String(BudgetName(b.Host)),
 			ActionId: a.ActionId, ExecutionType: budgetstypes.ExecutionTypeReverseBudgetAction}); err != nil {
 			return fmt.Errorf("AWS Budgets would not undo its block: %w", err)

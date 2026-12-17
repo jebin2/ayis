@@ -98,7 +98,11 @@ func (d Deps) archiveReport(ctx context.Context, x DestroyDeps) bool {
 	if loc, err := x.Lib.S3.Location(ctx, b); err == nil && loc != "" {
 		region = loc
 	}
-	objs, _ := x.Lib.S3.List(ctx, b, region, "steam/")
+	objs, err := x.Lib.S3.List(ctx, b, region, "steam/")
+	if err != nil {
+		d.Out.Log(fmt.Sprintf("could not read the archive s3://%s/steam (%s)", b, firstErrorLine(err.Error())))
+		return true
+	}
 	var size int64
 	for _, o := range objs {
 		size += o.Size
@@ -181,6 +185,7 @@ func (d Deps) DestroyBox(ctx context.Context, x DestroyDeps, args []string) int 
 		if !d.archiveLock(ctx, x, "ro") {
 			return d.die("could not revoke the box's write access, so its shutdown mirror could still\n       overwrite the archive. Either grant iam:PutRolePolicy, or wait for the box\n       to finish what it is doing and destroy normally.")
 		}
+		d.saveBoxLogs(ctx, "destroy-no-push")
 		// Waited for in full, unlike a plain destroy: the box's own shutdown mirror
 		// runs while it is shutting down, and the archive may be made writable again
 		// only once that has finished - which is when the box is "terminated".
@@ -220,6 +225,7 @@ func (d Deps) DestroyBox(ctx context.Context, x DestroyDeps, args []string) int 
 		if code := d.leaveOut(ctx); code != 0 {
 			return code
 		}
+		d.steamShutdown(ctx)
 	}
 	if st == "running" {
 		if !d.Push(ctx, "", "box is not reachable - no push", d.saveWords()) {
@@ -245,6 +251,9 @@ func (d Deps) DestroyBox(ctx context.Context, x DestroyDeps, args []string) int 
 		if !d.archiveReport(ctx, x) {
 			d.Out.Log("the archive is EMPTY - if you expected games in it, stop here")
 		}
+	}
+	if st == "running" {
+		d.saveBoxLogs(ctx, "destroy")
 	}
 	return d.remove(ctx, x, false)
 }

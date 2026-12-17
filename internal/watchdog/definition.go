@@ -131,17 +131,18 @@ func (s Settings) Fingerprint(roleARN string) string {
 // list/read/delete on ayis's archive buckets - and only while expiry is on. With
 // expiry 0 the role cannot delete a single game.
 //
-// The SSM resource's region is a wildcard, deliberately: an IAM role is GLOBAL,
-// so a policy pinned to one region was revoked by the watchdog installed last
-// in another. What scopes it is the account and the parameter path.
-func (s Settings) Policy(region string) map[string]any {
+// The region in EC2, CloudWatch Logs and SSM ARNs is a wildcard, deliberately:
+// an IAM role is GLOBAL, so a policy pinned to one region was revoked by the
+// watchdog installed last in another. What scopes it is the account, the host
+// tag, the log group name and the parameter path.
+func (s Settings) Policy(_ string) map[string]any {
 	stmts := []any{
 		map[string]any{"Sid": "Look", "Effect": "Allow", "Action": []string{"ec2:DescribeInstances", "ec2:DescribeVolumes", "cloudwatch:GetMetricStatistics"}, "Resource": "*"},
 		map[string]any{"Sid": "EndOnlyTheTaggedBox", "Effect": "Allow", "Action": []string{"ec2:StopInstances", "ec2:TerminateInstances"},
-			"Resource":  fmt.Sprintf("arn:aws:ec2:%s:%s:instance/*", region, s.Account),
+			"Resource":  fmt.Sprintf("arn:aws:ec2:*:%s:instance/*", s.Account),
 			"Condition": map[string]any{"StringEquals": map[string]any{"ec2:ResourceTag/Name": s.Host}}},
 		map[string]any{"Sid": "MarkWhenFirstSeenGoingDown", "Effect": "Allow", "Action": "ec2:CreateTags",
-			"Resource": fmt.Sprintf("arn:aws:ec2:%s:%s:instance/*", region, s.Account),
+			"Resource": fmt.Sprintf("arn:aws:ec2:*:%s:instance/*", s.Account),
 			"Condition": map[string]any{
 				"StringEquals": map[string]any{"ec2:ResourceTag/Name": s.Host},
 				"ForAllValues:StringEquals": map[string]any{"aws:TagKeys": []string{
@@ -150,10 +151,10 @@ func (s Settings) Policy(region string) map[string]any {
 		// goes too: detach and delete, only for the volume and instance tagged as
 		// this host's - never any other disk in the account.
 		map[string]any{"Sid": "DropTheGamesDiskAfterAnIdleStop", "Effect": "Allow", "Action": []string{"ec2:DetachVolume", "ec2:DeleteVolume"},
-			"Resource":  []string{fmt.Sprintf("arn:aws:ec2:%s:%s:volume/*", region, s.Account), fmt.Sprintf("arn:aws:ec2:%s:%s:instance/*", region, s.Account)},
+			"Resource":  []string{fmt.Sprintf("arn:aws:ec2:*:%s:volume/*", s.Account), fmt.Sprintf("arn:aws:ec2:*:%s:instance/*", s.Account)},
 			"Condition": map[string]any{"StringEquals": map[string]any{"ec2:ResourceTag/Name": s.Host}}},
 		map[string]any{"Sid": "OwnLogs", "Effect": "Allow", "Action": []string{"logs:CreateLogStream", "logs:PutLogEvents"},
-			"Resource": fmt.Sprintf("arn:aws:logs:%s:%s:log-group:%s:*", region, s.Account, LogGroup(s.Host))},
+			"Resource": fmt.Sprintf("arn:aws:logs:*:%s:log-group:%s:*", s.Account, LogGroup(s.Host))},
 	}
 	// The dead-man signal: when its last good run was (heartbeat.go). That one
 	// parameter only.

@@ -220,6 +220,11 @@ func (d Deps) removeAll(ctx context.Context, x DestroyDeps, a AllDeps) (rc int, 
 		}}
 	failures, gone := rm.Run(ctx, plan)
 
+	if !gone {
+		d.Out.LogAs("fail", "the instance is not confirmed deleted - keeping the budget, security group, key pair and tailnet nodes so the running box stays guarded and reachable")
+		return 1, false
+	}
+
 	// The BUDGET stays on a plain destroy: it guards the account, not the instance,
 	// and deleting it there made it useless - AWS Budgets populates CalculatedSpend
 	// up to 24h after a budget is created. `--all` is the command for leaving nothing
@@ -282,16 +287,13 @@ func (d Deps) removeAll(ctx context.Context, x DestroyDeps, a AllDeps) (rc int, 
 			d.Out.LogAs("fail", "could not delete the key pair "+plan.KeyPair)
 		}
 	}
-	// The key is how to reach a box that is still there.
-	if gone {
-		_ = os.Remove(a.Pem)
+	_ = os.Remove(a.Pem)
+	for _, k := range []string{"GAME_INSTANCE_ID", "GAME_TS_HOST", "GAME_TS_NODE", "SUNSHINE_USER", "SUNSHINE_PASS"} {
+		_ = d.Env.Unset(k)
 	}
-	if gone {
-		for _, k := range []string{"GAME_INSTANCE_ID", "GAME_TS_HOST", "GAME_TS_NODE", "SUNSHINE_USER", "SUNSHINE_PASS"} {
-			_ = d.Env.Unset(k)
-		}
+	if len(failures) == 0 {
+		d.Out.Say("everything deleted")
 	}
-	d.Out.Say("everything deleted")
 	// A node's identity lives on the disk just deleted, so the entry left behind can
 	// never be reused - it only pushes the next build onto a suffixed name.
 	tok := d.Env.Get("TAILSCALE_API_KEY")

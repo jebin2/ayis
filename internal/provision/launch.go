@@ -146,11 +146,19 @@ func (p Provisioner) tag(a Params) string {
 }
 
 // Existing is the instance already there for this host, if one is: running,
-// pending, stopping or stopped.
+// pending, stopping or stopped. Prefers a running instance if duplicates exist.
 func (p Provisioner) Existing(ctx context.Context, host string) (string, error) {
 	found, err := ec2find.Instances(ctx, p.EC2, host, ec2find.Kept)
 	if err != nil || len(found) == 0 {
 		return "", err
+	}
+	if len(found) > 1 && p.Out != nil {
+		p.Out(fmt.Sprintf("WARNING: found %d instances for %s - reusing the first running one", len(found), host))
+	}
+	for _, inst := range found {
+		if inst.State != nil && inst.State.Name == ec2types.InstanceStateNameRunning {
+			return aws.ToString(inst.InstanceId), nil
+		}
 	}
 	return aws.ToString(found[0].InstanceId), nil
 }
@@ -300,8 +308,15 @@ func (p Provisioner) launch(ctx context.Context, a Params) (id string, restored 
 	// against. Nothing is lost: a stop wipes the instance store anyway, and the S3
 	// mirror is what preserves the games in either case.
 	shutdown := ec2types.ShutdownBehaviorStop
+	token := a.Run
+	if token == "" {
+		token = fmt.Sprintf("ayis-%d", time.Now().UnixNano())
+	} else {
+		token = "ayis-" + token
+	}
 	in := &ec2.RunInstancesInput{
-		ImageId: aws.String(ami), InstanceType: ec2types.InstanceType(a.Type), KeyName: aws.String(a.Host), SecurityGroupIds: []string{sg},
+		ClientToken: aws.String(token),
+		ImageId:     aws.String(ami), InstanceType: ec2types.InstanceType(a.Type), KeyName: aws.String(a.Host), SecurityGroupIds: []string{sg},
 		IamInstanceProfile: &ec2types.IamInstanceProfileSpecification{Name: aws.String(a.Host + "-box")},
 		MinCount:           aws.Int32(1), MaxCount: aws.Int32(1),
 		BlockDeviceMappings: blockDevices(a),

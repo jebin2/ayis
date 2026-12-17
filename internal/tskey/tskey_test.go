@@ -86,8 +86,8 @@ func TestMint(t *testing.T) {
 		t.Errorf("%+v", m)
 	}
 	c.Base = "http://127.0.0.1:1"
-	if m := c.Mint(context.Background(), "ayis"); m.Code != 0 || m.Key != "" {
-		t.Errorf("no answer: %+v", m)
+	if m := c.Mint(context.Background(), "ayis"); m.Code != 0 || m.Key != "" || m.Err == "" {
+		t.Errorf("no answer should report an error: %+v", m)
 	}
 	if m := (Client{}).Mint(context.Background(), "x"); m.Key != "" {
 		t.Error("no token, no key")
@@ -146,6 +146,14 @@ func TestDelete(t *testing.T) {
 	}
 	if c.Delete(context.Background(), "") || (Client{}).Delete(context.Background(), "tskey-auth-k-s") {
 		t.Error("nothing to delete with")
+	}
+	c500 := server(t, map[string]func(http.ResponseWriter, *http.Request){"DELETE /tailnet/-/keys/kid1": reply(500, "err")})
+	if c500.Delete(context.Background(), "tskey-auth-kid1-secret") {
+		t.Error("HTTP 500 must not report Delete success")
+	}
+	c404 := server(t, map[string]func(http.ResponseWriter, *http.Request){"DELETE /tailnet/-/keys/kid1": reply(404, "")})
+	if !c404.Delete(context.Background(), "tskey-auth-kid1-secret") {
+		t.Error("HTTP 404 means already deleted")
 	}
 }
 

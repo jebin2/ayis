@@ -183,10 +183,17 @@ func (d Deps) restoreGames(ctx context.Context) int {
 		ids = append(ids, w.ID)
 	}
 	csv := strings.Join(ids, ",")
+	// Stop any previous Play restore unit before starting a new one so cancelling
+	// and retrying Play never runs two concurrent syncs into the same directories.
+	_, _ = d.Box.SSH(ctx, "sudo -n systemctl stop 'ayis-restore-play-*' 2>/dev/null || true", nil)
 	d.Out.SayID("open.restore", "Copying your games from Saved games")
 	unit := "ayis-restore-play-" + strconv.FormatInt(d.Now().Unix(), 10)
-	cmd := "set -a; . /etc/ayis-library.conf; set +a; export AYIS_EXTRA_APPS=" + d.ExtraApps +
-		"; exec /usr/local/bin/ayis-library pull --apps " + csv
+	extraApps := d.ExtraApps
+	if extraApps != "" && !appIDs.MatchString(extraApps) {
+		return d.die("invalid extra-apps list: " + extraApps)
+	}
+	cmd := "set -a; . /etc/ayis-library.conf; set +a; export AYIS_EXTRA_APPS='" + extraApps +
+		"'; exec /usr/local/bin/ayis-library pull --apps " + csv
 	run := remote("sudo", "systemd-run", "--quiet", "--remain-after-exit", "--unit="+unit,
 		"--uid=ubuntu", "--gid=ubuntu", "/bin/bash", "-c", cmd)
 	if err := d.relay(ctx, run); err != nil {
@@ -200,6 +207,10 @@ func (d Deps) restoreGames(ctx context.Context) int {
 	bad, last, lastJ := 0, map[string]string{}, ""
 	for {
 		if ctx.Err() != nil {
+			// Best-effort stop the transient unit on cancel so it doesn't leak on the box.
+			sctx, scancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_, _ = d.Box.SSH(sctx, "sudo -n systemctl stop "+unit+" 2>/dev/null || true", nil)
+			scancel()
 			return 1
 		}
 		out, err := d.Box.SSH(ctx, script, nil)
@@ -234,9 +245,12 @@ func (d Deps) restoreGames(ctx context.Context) int {
 			}
 		}
 		if end {
-			if failed > 0 {
+			if failed > 0 || active == "failed" {
 				why := d.whyNotRestored(ctx, unit)
-				return d.die(fmt.Sprintf("%d of %d game(s) did not come back whole%s. Nothing was removed; the machine is still running", failed, len(rows), why))
+				if failed > 0 {
+					return d.die(fmt.Sprintf("%d of %d game(s) did not come back whole%s. Nothing was removed; the machine is still running", failed, len(rows), why))
+				}
+				return d.die(fmt.Sprintf("restoring games did not finish cleanly%s. Nothing was removed; the machine is still running", why))
 			}
 			d.Out.Echo("the games are back")
 			return 0
@@ -252,7 +266,7 @@ func (d Deps) restoreGames(ctx context.Context) int {
 // "above" was on the machine. A machine that cannot be asked returns "".
 func (d Deps) whyNotRestored(ctx context.Context, unit string) string {
 	out, err := d.Box.SSH(ctx, "sudo -n journalctl -u "+unit+" -o cat --no-pager 2>/dev/null"+
-		" | grep -E 'SKIPPING|FAILED|INCOMPLETE|disk budget|not a mountpoint|error:' | tail -n 20", nil)
+		" | grep -E 'SKIPPING|FAILED|INCOMPLETE|disk budget|not a mountpoint|error:|s5cmd:' | tail -n 20", nil)
 	if err != nil {
 		return ""
 	}

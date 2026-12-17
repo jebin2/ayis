@@ -49,28 +49,34 @@ def expire_stopped(ec2: Any, now: datetime, dry: bool = False) -> list[dict[str,
         # own instance is not this check's to end.
         if inst.get("State", {}).get("Name") != "stopped" or inst.get("InstanceLifecycle") == "spot":
             continue
-        since = stopped_since(ec2, inst, now, dry)
-        stopped_for = now - since
-        if stopped_for < window:
-            left = window - stopped_for
-            say("%s stopped %s ago - deleted in %s unless it is started" % (iid, span(stopped_for), span(left)))
-            if not dry and left <= timedelta(hours=24) and tag_value(inst, settings.STOPPED_WARNED_TAG) != iso(since):
-                notify("Game PC will be deleted tomorrow",
-                       "It has been off for %s and still has a small storage charge. Start it before then "
-                       "to keep it. Your games are saved either way." % words(stopped_for),
-                       "high", "hourglass")
-                tag(ec2, iid, settings.STOPPED_WARNED_TAG, iso(since))
-            out.append({"instance": iid, "action": "kept", "left": span(left)})
-            continue
-        why = "stopped for %s, past the %d days games are kept" % (span(stopped_for), days)
-        if dry:
-            say("%s %s - WOULD DELETE it (dry run)" % (iid, why))
-            out.append({"instance": iid, "action": "would-terminate"})
-            continue
-        call(ec2, "terminate", iid)
-        say("%s %s - deleted; its disk no longer bills, and its games stay in S3 for %d days" % (iid, why, days))
-        notify("Old game PC deleted",
-               "It had been off for %s, so its storage charge has stopped. Your games are saved - "
-               "the next game PC restores them." % words(stopped_for), "default", "wastebasket")
-        out.append({"instance": iid, "action": "terminate"})
+        try:
+            since = stopped_since(ec2, inst, now, dry)
+            stopped_for = now - since
+            deadline = iso(since + window)
+            if stopped_for < window:
+                left = window - stopped_for
+                say("%s stopped %s ago - deleted in %s unless it is started" % (iid, span(stopped_for), span(left)))
+                warned = tag_value(inst, settings.STOPPED_WARNED_TAG)
+                if (not dry and left <= timedelta(hours=24) and warned not in (deadline, iso(since))
+                        and notify("Game PC will be deleted tomorrow",
+                                   "It has been off for %s and still has a small storage charge. Start it before then "
+                                   "to keep it. Your games are saved either way." % words(stopped_for),
+                                   "high", "hourglass")):
+                    tag(ec2, iid, settings.STOPPED_WARNED_TAG, deadline)
+                out.append({"instance": iid, "action": "kept", "left": span(left)})
+                continue
+            why = "stopped for %s, past the %d days games are kept" % (span(stopped_for), days)
+            if dry:
+                say("%s %s - WOULD DELETE it (dry run)" % (iid, why))
+                out.append({"instance": iid, "action": "would-terminate"})
+                continue
+            call(ec2, "terminate", iid)
+            say("%s %s - deleted; its disk no longer bills, and its games stay in S3 for %d days" % (iid, why, days))
+            notify("Old game PC deleted",
+                   "It had been off for %s, so its storage charge has stopped. Your games are saved - "
+                   "the next game PC restores them." % words(stopped_for), "default", "wastebasket")
+            out.append({"instance": iid, "action": "terminate"})
+        except Exception as exc:
+            say("%s stopped-expiry check failed - skipped: %s" % (iid, exc))
+            out.append({"instance": iid, "action": "error"})
     return out

@@ -45,7 +45,10 @@ func (s Store) write(change func(map[string]Record)) error {
 		return err
 	}
 	defer unlock()
-	d := s.all()
+	d, err := s.load()
+	if err != nil {
+		return err
+	}
 	change(d)
 	// Sorted keys and one-space indent, as the file has always been written.
 	b, err := json.MarshalIndent(sortedMap(d), "", " ")

@@ -19,6 +19,7 @@ import (
 
 	ayis "github.com/jebin2/ayis"
 	"github.com/jebin2/ayis/internal/box"
+	"github.com/jebin2/ayis/internal/boxlogs"
 	"github.com/jebin2/ayis/internal/build"
 	"github.com/jebin2/ayis/internal/commands/check"
 	"github.com/jebin2/ayis/internal/config"
@@ -71,9 +72,9 @@ type Init struct {
 	// WatchdogState says whether the cloud watchdog is armed and how often it checks.
 	WatchdogState func(ctx context.Context) (armed bool, idleMin int)
 
-	Home, Cache string
-	Now         func() time.Time
-	Sleep       func(time.Duration)
+	Home, Cache, LogsDir string
+	Now                  func() time.Time
+	Sleep                func(time.Duration)
 	// BuildTimeout and friends are the build's own limits; zero uses the defaults.
 	NodeTimeout time.Duration
 	Build       build.Follower
@@ -183,12 +184,28 @@ func (i *Init) Run(ctx context.Context) int {
 	}
 
 	bx := box.Box{EC2: i.EC2, ID: id, Host: host, Node: host, R: i.R, Sleep: i.Sleep, Log: i.Out.Log, Beat: i.Out.Wait, Key: filepath.Join(i.Home, ".ssh", host+".pem"), TagKey: config.TagKey, Run: i.Env.Get("AYIS_RUN_ID")}
-	// A reused instance may be stopped, in which case nothing will ever join the
-	// tailnet until it is started.
-	if st, err := bx.State(ctx); err == nil && st == "stopped" {
-		i.Out.SayID("init.launch.reused", "starting the existing instance")
-		_ = bx.Start(ctx)
-		bx.WaitState(ctx, "running", 600*time.Second)
+	// Use the provisioner's authoritative Reused verdict (the pre-check above could
+	// have missed a transient error before Run succeeded).
+	reused = res.Reused
+	// A reused instance may be stopping or stopped, in which case nothing will
+	// ever join the tailnet until it is started.
+	if st, err := bx.State(ctx); err == nil {
+		if st == "stopping" {
+			i.Out.SayID("init.launch.reused", "waiting for the existing instance to finish stopping")
+			if !bx.WaitState(ctx, "stopped", 300*time.Second) {
+				return i.die("existing instance stayed in 'stopping' - check: ayis status")
+			}
+			st = "stopped"
+		}
+		if st == "stopped" {
+			i.Out.SayID("init.launch.reused", "starting the existing instance")
+			if err := bx.Start(ctx); err != nil {
+				return i.die("could not start existing instance " + id + ": " + firstLine(err))
+			}
+			if !bx.WaitState(ctx, "running", 600*time.Second) {
+				return i.die("existing instance " + id + " did not reach running - check: ayis status")
+			}
+		}
 	}
 
 	node, rc := i.findNode(ctx, bx, before, reused, host, region)
@@ -401,7 +418,7 @@ func (i *Init) findNode(ctx context.Context, bx box.Box, before map[string]bool,
 			i.Out.Log("path not up yet - continuing, ssh will establish it")
 		}
 		return reusedNode, 0
-	case i.Env.Get("GAME_TS_NODE") != "" && i.ping(ctx, i.Env.Get("GAME_TS_NODE"), 3, "5s"):
+	case reused && i.Env.Get("GAME_TS_NODE") != "" && i.ping(ctx, i.Env.Get("GAME_TS_NODE"), 3, "5s"):
 		n := i.Env.Get("GAME_TS_NODE")
 		i.Out.SayID("init.tailnet", fmt.Sprintf("box already on the tailnet as '%s'", n))
 		return n, 0
@@ -413,6 +430,24 @@ func (i *Init) findNode(ctx context.Context, bx box.Box, before map[string]bool,
 	}
 	n, ok := tailnet.WaitBeat(ctx, i.R, before, host, timeout, i.Sleep, i.Out.Log, i.Out.Wait)
 	if !ok {
+		if i.LogsDir != "" && bx.ID != "" {
+			if api, ok := i.EC2.(boxlogs.ConsoleAPI); ok {
+				if text, err := boxlogs.FetchConsole(ctx, api, bx.ID, nil); err == nil && strings.TrimSpace(text) != "" {
+					if p, err := boxlogs.SaveConsole(i.LogsDir, "init-tailnet-timeout-"+bx.ID, text, nil, i.Now); err == nil {
+						i.Out.Log("saved EC2 console log locally: " + p)
+					}
+					lines := strings.Split(strings.TrimSpace(text), "\n")
+					if len(lines) > 12 {
+						lines = lines[len(lines)-12:]
+					}
+					for _, l := range lines {
+						if strings.TrimSpace(l) != "" {
+							i.Out.Log("  console: " + strings.TrimSpace(l))
+						}
+					}
+				}
+			}
+		}
 		return "", i.die(fmt.Sprintf("no new node joined after 30 min.\n       The box may have failed before installing tailscale. Check its console:\n       aws ec2 get-console-output --region %s --instance-id %s --output text | tail -40", region, orID(bx.ID)))
 	}
 	return n, 0
@@ -467,16 +502,22 @@ func (i *Init) finish(ctx context.Context, bx box.Box, pre check.Result, id, nod
 		}
 		if err != nil {
 			i.Out.Log("could not copy host/: " + firstLine(err))
+		} else {
+			// The notification URL goes beside the scripts, as the build put it there;
+			// removing it here is what turns notifications off on a box that had them.
+			if ntfy == "" {
+				_, _ = bx.SSH(ctx, "rm -f host/notify.url", nil)
+			}
+			i.Out.Log("installing units ...")
+			out, ierr := bx.SSH(ctx, "cd host && sudo ./install-watchdog.sh 2>&1", nil)
+			i.Out.Relay(strings.NewReader(string(out)), "    ")
+			if ierr != nil {
+				i.Out.LogAs("warn", "install-watchdog.sh returned an error: "+firstLine(ierr))
+			}
 		}
-		// The notification URL goes beside the scripts, as the build put it there;
-		// removing it here is what turns notifications off on a box that had them.
-		if ntfy == "" {
-			_, _ = bx.SSH(ctx, "rm -f host/notify.url", nil)
+		if nextIP, ok := bx.IP(ctx); ok && nextIP != "" {
+			return nextIP, nil
 		}
-		i.Out.Log("installing units ...")
-		out, _ := bx.SSH(ctx, "cd host && sudo ./install-watchdog.sh 2>&1", nil)
-		i.Out.Relay(strings.NewReader(string(out)), "    ")
-		ip, _ := bx.IP(ctx)
 		return ip, nil
 	}
 	f.SteamReport = func(msg *string) {
@@ -498,6 +539,13 @@ func (i *Init) finish(ctx context.Context, bx box.Box, pre check.Result, id, nod
 		}
 	}
 	if err := f.Finish(ctx); err != nil {
+		if i.LogsDir != "" && ctx.Err() == nil {
+			if p, cerr := boxlogs.CollectSSH(ctx, func(c context.Context, cmd string) ([]byte, error) {
+				return bx.SSH(c, cmd, nil)
+			}, i.LogsDir, "init-fail-"+id, i.Now); cerr == nil && p != "" {
+				i.Out.Log("saved machine logs locally: " + p)
+			}
+		}
 		i.Notify(ctx, "Your game PC could not be set up", "It is still running and charging. Open the ayis app to see what went wrong.", "high", "warning")
 		return i.die("the build did not finish. The instance is still running and still\n       billing - stop it with ayis stop once you have looked at the log.")
 	}

@@ -194,6 +194,9 @@ func (f Follower) Stream(ctx context.Context) error {
 	say := f.Log
 	f.Log = func(s string) { lastLine = now; say(s) }
 	for waited := time.Duration(0); waited < timeout; waited += 10 * time.Second {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		now = waited
 		var out []byte
 		var err error
@@ -297,7 +300,9 @@ func (f Follower) Stream(ctx context.Context) error {
 		// Every poll, so a long quiet step (the driver install is minutes with no
 		// marker) still shows the build is being watched, and which step it is in.
 		f.beat("build.box", "waiting", stage, waited, timeout)
-		f.Sleep(10 * time.Second)
+		if !f.sleepCtx(ctx, 10*time.Second) {
+			return ctx.Err()
+		}
 	}
 	f.beat("build.box", "timeout", stage, timeout, timeout)
 	f.Log(fmt.Sprintf("TIMEOUT after %dm. Check on the box:", int(timeout/time.Minute)))
@@ -313,6 +318,9 @@ func (f Follower) Stream(ctx context.Context) error {
 func (f Follower) WaitSteam(ctx context.Context, timeout time.Duration) bool {
 	last, beat := "", time.Duration(0)
 	for waited := time.Duration(0); waited < timeout; waited += 3 * time.Second {
+		if ctx.Err() != nil {
+			return false
+		}
 		if _, err := f.R.SSH(ctx, "test -f ~/.steam-prewarmed"); err == nil {
 			f.Log(fmt.Sprintf("steam ready after %dm", int(waited/time.Minute)))
 			f.beat("build.steam", "done", "ready", waited, timeout)
@@ -322,7 +330,9 @@ func (f Follower) WaitSteam(ctx context.Context, timeout time.Duration) bool {
 		// and a quarter-minute step added up to fifteen seconds after Steam was
 		// ready - but the phase and size are a `du` over gigabytes: every fifteen.
 		if int(waited/time.Second)%15 != 0 {
-			f.Sleep(3 * time.Second)
+			if !f.sleepCtx(ctx, 3*time.Second) {
+				return false
+			}
 			continue
 		}
 		// Report the phase, not just the size: after the download the client stops
@@ -353,11 +363,31 @@ func (f Follower) WaitSteam(ctx context.Context, timeout time.Duration) bool {
 			beat = waited
 		}
 		f.beat("build.steam", "waiting", cur, waited, timeout)
-		f.Sleep(3 * time.Second)
+		if !f.sleepCtx(ctx, 3*time.Second) {
+			return false
+		}
 	}
 	f.beat("build.steam", "timeout", last, timeout, timeout)
 	f.Log(fmt.Sprintf("steam did not finish within %dm - check ~/steam-prewarm.log on the box", int(timeout/time.Minute)))
 	return false
+}
+
+func (f Follower) sleepCtx(ctx context.Context, d time.Duration) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	if f.Sleep != nil {
+		f.Sleep(d)
+		return ctx.Err() == nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }
 
 // readEvents shows what the supervisor has done since the last read, in the words
@@ -388,6 +418,11 @@ func (f Follower) readEvents(ctx context.Context, out []byte, seq *int, stage, l
 			f.Log("FAILED: " + e.Text)
 		case "retry":
 			f.Log(fmt.Sprintf("%s did not finish (%s) - trying again", e.Stage, e.Text))
+			for _, l := range strings.Split(strings.TrimSpace(e.Tail), "\n") {
+				if l != "" {
+					f.Log("    " + l)
+				}
+			}
 		case "interrupted":
 			f.Log(fmt.Sprintf("%s was cut off - running it again", e.Stage))
 		case "fail":
@@ -399,6 +434,10 @@ func (f Follower) readEvents(ctx context.Context, out []byte, seq *int, stage, l
 					f.Log("    " + l)
 				}
 			}
+		case "supervisor":
+			*last, *failedSeen = "supervisor: "+e.Text, true
+			f.Log("FAILED: build supervisor: " + e.Text)
+			stopped = true
 		case "blocked":
 			f.Log(fmt.Sprintf("%s was not run: it %s", e.Stage, e.Text))
 		case "summary":

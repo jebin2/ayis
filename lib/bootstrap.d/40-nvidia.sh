@@ -149,7 +149,7 @@ progress "disabling nvidia DRM KMS (NvFBC needs it off to capture)"
 printf 'options nvidia_drm modeset=0 fbdev=0\n' > /etc/modprobe.d/zz-nvfbc-no-kms.conf
 sed -i 's/^options nvidia_drm modeset=1/options nvidia_drm modeset=0/' \
   /etc/modprobe.d/nvidia-graphics-drivers-kms.conf 2>/dev/null || true
-update-initramfs -u >/dev/null 2>&1 || true
+update-initramfs -u 2>&1 || true
 
 verify "nvidia DRM KMS disabled" bash -c '! grep -rqs "nvidia_drm.*modeset=1" /etc/modprobe.d/'
 fi

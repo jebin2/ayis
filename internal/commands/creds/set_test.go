@@ -104,13 +104,13 @@ func TestAWSKeyKeepsEverythingElseInTheFiles(t *testing.T) {
 	dir := filepath.Join(r.dir, ".aws")
 	_ = os.MkdirAll(dir, 0o700)
 	_ = os.WriteFile(filepath.Join(dir, "credentials"),
-		[]byte("[default]\naws_access_key_id = AKold\naws_secret_access_key = oldsecret\naws_session_token = x\n\n[work]\naws_access_key_id = AKwork\n"), 0o600)
+		[]byte("[default]\naws_access_key_id = AKold\naws_secret_access_key = oldsecret\naws_session_token = stale\ncustom_note = x\n\n[work]\naws_access_key_id = AKwork\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(dir, "config"), []byte("[default]\noutput = json\nregion = us-east-1\n\n[profile work]\nregion = eu-west-1\n"), 0o600)
 	if r.s.SetAWS(context.Background(), "ap-south-1") != 0 {
 		t.Fatal(r.said)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "credentials"))
-	if string(b) != "[default]\naws_access_key_id = AKnew\naws_secret_access_key = newsecret\naws_session_token = x\n\n[work]\naws_access_key_id = AKwork\n" {
+	if string(b) != "[default]\naws_access_key_id = AKnew\naws_secret_access_key = newsecret\ncustom_note = x\n\n[work]\naws_access_key_id = AKwork\n" {
 		t.Errorf("credentials:\n%s", b)
 	}
 	b, _ = os.ReadFile(filepath.Join(dir, "config"))

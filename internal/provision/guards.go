@@ -189,9 +189,13 @@ func CheckShutdown(ctx context.Context, c ShutdownAPI, id string, out func(strin
 			return fmt.Errorf("could not set stop-on-shutdown: %s", firstLine(err))
 		}
 	}
+	o2, err := c.DescribeInstanceAttribute(ctx, &ec2.DescribeInstanceAttributeInput{InstanceId: aws.String(id), Attribute: ec2types.InstanceAttributeNameInstanceInitiatedShutdownBehavior})
+	if err != nil {
+		return fmt.Errorf("could not verify shutdown behaviour: %s", firstLine(err))
+	}
 	behavior := ""
-	if o, err := c.DescribeInstanceAttribute(ctx, &ec2.DescribeInstanceAttributeInput{InstanceId: aws.String(id), Attribute: ec2types.InstanceAttributeNameInstanceInitiatedShutdownBehavior}); err == nil && o.InstanceInitiatedShutdownBehavior != nil {
-		behavior = aws.ToString(o.InstanceInitiatedShutdownBehavior.Value)
+	if o2 != nil && o2.InstanceInitiatedShutdownBehavior != nil {
+		behavior = aws.ToString(o2.InstanceInitiatedShutdownBehavior.Value)
 	}
 	out("    " + behavior)
 	if behavior == want {

@@ -87,6 +87,8 @@ func (f *Finisher) Finish(ctx context.Context) error {
 	f.say("init.pair", "moonlight pairing")
 	f.Paired = false
 	switch {
+	case !up:
+		f.Log("skipped (Sunshine is not answering) - pair once Sunshine is up: ayis pair")
 	case f.HasMoonlight && f.listsPaired(ctx):
 		f.Log("already paired")
 		f.Paired = true
@@ -126,13 +128,13 @@ func (f *Finisher) Finish(ctx context.Context) error {
 func (f *Finisher) listsPaired(ctx context.Context) bool {
 	c, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	out, _ := f.Run.Run(c, local.Cmd{Name: "moonlight", Args: []string{"list", f.IP}})
-	return len(out) > 0 && len(trim(out)) > 0
+	out, err := f.Run.Run(c, local.Cmd{Name: "moonlight", Args: []string{"list", f.IP}})
+	return err == nil && len(trim(out)) > 0
 }
 
 func trim(b []byte) string {
 	s := string(b)
-	for len(s) > 0 && (s[len(s)-1] == '\n' || s[len(s)-1] == ' ') {
+	for len(s) > 0 && (s[len(s)-1] == '\n' || s[len(s)-1] == '\r' || s[len(s)-1] == ' ' || s[len(s)-1] == '\t') {
 		s = s[:len(s)-1]
 	}
 	return s

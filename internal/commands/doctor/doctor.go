@@ -102,6 +102,8 @@ func Judge(f Facts) Report {
 			add("cloud watchdog", Fail, "installed but its schedule is "+strings.ToLower(orNone(w.Rule))+" - it does not run", "ayis watchdog install")
 		case w.Heartbeat.Late(f.Now):
 			add("cloud watchdog", Fail, "no check has finished cleanly for "+wd.Age(w.Heartbeat.At.UnixMilli(), f.Now)+" - it is not protecting you", "ayis watchdog - says why")
+		case !w.Heartbeat.Known && !w.Heartbeat.Found:
+			add("cloud watchdog", Warn, "could not read its heartbeat from AWS SSM - cannot confirm recent runs succeeded", "ayis watchdog - check recent logs")
 		case len(w.Drift) > 0:
 			add("cloud watchdog", Warn, "running, but not as this version of ayis would make it: "+strings.Join(w.Drift, ", "), "ayis watchdog install")
 		default:

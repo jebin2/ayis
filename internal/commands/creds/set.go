@@ -3,11 +3,13 @@ package creds
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -46,7 +48,9 @@ func VerifyKey(ctx context.Context, keyID, secret, region string) (string, error
 	if u := awscfg.Endpoint(); u != "" {
 		opts.BaseEndpoint = aws.String(u)
 	}
-	r, err := sts.New(opts).GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
+	vctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	r, err := sts.New(opts).GetCallerIdentity(vctx, &sts.GetCallerIdentityInput{})
 	if err != nil {
 		return "", err
 	}
@@ -118,7 +122,7 @@ type AWSFiles struct{ Credentials, Config string }
 // the files are made readable by you alone, and each write is atomic so a crash
 // leaves the old file.
 func WriteAWSKey(f AWSFiles, profile, keyID, secret, region string) error {
-	if err := setINI(f.Credentials, profile, [][2]string{{"aws_access_key_id", keyID}, {"aws_secret_access_key", secret}}); err != nil {
+	if err := setINI(f.Credentials, profile, [][2]string{{"aws_access_key_id", keyID}, {"aws_secret_access_key", secret}}, "aws_session_token"); err != nil {
 		return err
 	}
 	if region == "" {
@@ -133,16 +137,25 @@ func WriteAWSKey(f AWSFiles, profile, keyID, secret, region string) error {
 
 var iniKey = regexp.MustCompile(`^\s*([A-Za-z0-9_.-]+)\s*=`)
 
-// setINI sets keys in one section, creating the section or the file as needed.
-func setINI(path, section string, kvs [][2]string) error {
+// setINI sets keys in one section (and optionally drops obsolete keys like
+// aws_session_token), creating the section or the file as needed.
+func setINI(path, section string, kvs [][2]string, drop ...string) error {
 	var lines []string
-	if f, err := os.Open(path); err == nil {
+	f, err := os.Open(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
 		for sc.Scan() {
 			lines = append(lines, sc.Text())
 		}
+		serr := sc.Err()
 		_ = f.Close()
+		if serr != nil {
+			return serr
+		}
 	}
 	header := "[" + section + "]"
 	start, end := -1, len(lines)
@@ -167,17 +180,25 @@ func setINI(path, section string, kvs [][2]string) error {
 			lines = append(lines, kv[0]+" = "+kv[1])
 		}
 	} else {
+		dropSet := map[string]bool{}
+		for _, k := range drop {
+			dropSet[k] = true
+		}
 		done := map[string]bool{}
-		body := append([]string{}, lines[start+1:end]...)
-		for i, l := range body {
+		var body []string
+		for _, l := range lines[start+1 : end] {
 			if m := iniKey.FindStringSubmatch(l); m != nil {
+				if dropSet[m[1]] {
+					continue
+				}
 				for _, kv := range kvs {
 					if m[1] == kv[0] {
-						body[i] = kv[0] + " = " + kv[1]
+						l = kv[0] + " = " + kv[1]
 						done[kv[0]] = true
 					}
 				}
 			}
+			body = append(body, l)
 		}
 		// New keys go after the last line with something in it, not after the
 		// blank line that separates this section from the next.
