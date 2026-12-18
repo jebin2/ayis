@@ -43,6 +43,7 @@ var Registry = []Command{
 	{Path: []string{"aws", "inventory"}, Summary: "everything of ayis's in this AWS account, and what it bills", JSON: true},
 	{Path: []string{"snapshot"}, Summary: "saved images: --list, create, delete", JSON: true},
 	{Path: []string{"host"}, Summary: "your own machines: list, add, status, setup, open, remove", JSON: true},
+	{Path: []string{"vast"}, Summary: "Vast.ai GPU VMs: key, status, search, create, start, stop, destroy, logs", JSON: true},
 	{Path: []string{"library"}, Aliases: [][]string{{"lib"}}, Summary: "the game archive: list, push, pull, elsewhere, account, forget, clean, reset, keep-for, move", JSON: true},
 	{Path: []string{"regions"}, Summary: "the regions you have enabled; optin lists the rest, enable turns one on", JSON: true},
 	{Path: []string{"limits"}, Summary: "the hard cost limits - play hours this month, the session limit, the budget's block - and extend-month <hours>, extend-session [hours], unblock, arm", JSON: true},
@@ -86,6 +87,7 @@ var RunsAlone = [][]string{
 	{"deps", "install"},
 	{"aws", "disconnect"},
 	{"limits", "extend-month"}, {"limits", "extend-session"}, {"limits", "unblock"}, {"limits", "arm"},
+	{"vast", "key"}, {"vast", "create"}, {"vast", "start"}, {"vast", "stop"}, {"vast", "destroy"},
 }
 
 // Asks is every question ayis can put to the app, by id.

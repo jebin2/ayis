@@ -89,11 +89,12 @@ const jobs = new Map();          // id -> { id, args, child, readOnly }
 
 // Redact anything shaped like a secret before it reaches any app log file,
 // matching internal/journal.Redact.
-const SECRET_KEYS = new Set(['TAILSCALE_API_KEY', 'TS_AUTHKEY', 'SUNSHINE_PASS', 'GAME_NTFY_TOKEN', 'GAME_NTFY_URL']);
+const SECRET_KEYS = new Set(['TAILSCALE_API_KEY', 'TS_AUTHKEY', 'SUNSHINE_PASS', 'GAME_NTFY_TOKEN', 'GAME_NTFY_URL', 'VAST_API_KEY']);
 function redactArgs(args) {
   const out = [...args];
   for (let i = 0; i + 2 < out.length; i++) {
     if (out[i] === 'set' && SECRET_KEYS.has(out[i + 1])) out[i + 2] = '[redacted]';
+    if (out[i] === 'vast' && out[i + 1] === 'key' && !out[i + 2].startsWith('-')) out[i + 2] = '[redacted]';
   }
   return out.map(redactText);
 }

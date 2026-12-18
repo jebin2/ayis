@@ -552,7 +552,7 @@ check    "  closing by itself once done"         "$(row 'RERUN CLOSED')" "RERUN 
 check    "Home has its card, and no AWS one"     "$(row 'HOME WELCOME')" "HOME WELCOME | hidden machines=shown aws=hidden"
 contains "  setting up"                          "$(row 'HOME CARD')" "Setting up"
 contains "  with its own Stop"                   "$(row 'HOME CARD')" "Stop"
-check    "AWS can still be added"                "$(row 'HOME ADD')" "HOME ADD | AWS, Your own server"
+check    "AWS can still be added"                "$(row 'HOME ADD')" "HOME ADD | AWS, Vast.ai, Your own server"
 contains "the private network names it"          "$(row 'HOME NET')" "homebox: connected"
 check    "nothing about money with no AWS"       "$(row 'HOME MONEY')" "HOME MONEY | hidden games=hidden safety=hidden"
 check    "  nor its pages; Settings, now there is a machine" "$(row 'HOME NAV')" "HOME NAV | dashboard,build,logs,settings"

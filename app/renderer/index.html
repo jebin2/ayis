@@ -64,11 +64,16 @@
       <!-- No machines yet: the one question worth asking. -->
       <div class="p-space-lg rounded-lg bg-surface-container-low mb-gutter-desktop" id="d-welcome" hidden>
         <p class="font-headline-lg text-headline-lg">Add a machine</p>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-desktop mt-space-lg">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-desktop mt-space-lg">
           <div class="p-space-lg rounded-lg bg-surface-container flex flex-col">
             <span class="font-headline-md text-headline-md">AWS</span>
             <p class="font-body-md text-body-md text-on-surface-variant mt-space-xs">A GPU instance billed by the hour. Requires an AWS account.</p>
             <div class="mt-auto pt-space-md"><button class="btn btn-primary" data-add="aws">Choose</button></div>
+          </div>
+          <div class="p-space-lg rounded-lg bg-surface-container flex flex-col">
+            <span class="font-headline-md text-headline-md">Vast.ai</span>
+            <p class="font-body-md text-body-md text-on-surface-variant mt-space-xs">Rent a nearby GPU VM with prepaid credits and live ping check. No AWS quota needed.</p>
+            <div class="mt-auto pt-space-md"><button class="btn btn-primary" data-add="vast">Choose</button></div>
           </div>
           <div class="p-space-lg rounded-lg bg-surface-container flex flex-col">
             <span class="font-headline-md text-headline-md">Your own server</span>
@@ -90,9 +95,10 @@
         <div class="contents" id="d-hosts"></div>
         <div class="tile tile-add" id="d-addcard">
           <span class="font-headline-md text-headline-md">Add a machine</span>
-          <span class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs">Rent one on AWS, or connect a server of your own.</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs">Rent one on AWS or Vast.ai, or connect a server of your own.</span>
           <div class="flex flex-wrap gap-space-sm mt-auto pt-space-md">
             <button class="btn" data-add="aws" id="d-add-aws">AWS</button>
+            <button class="btn" data-add="vast" id="d-add-vast">Vast.ai</button>
             <button class="btn" data-add="host">Your own server</button>
           </div>
         </div>
@@ -982,6 +988,55 @@ The ids are the old first-run screen's, whose steps these are. -->
   </menu>
 </dialog>
 
+<dialog id="vastdlg" class="dlg min-w-[620px] max-w-[56rem]">
+  <p class="dlg-title">Add a Vast.ai GPU VM</p>
+  <p class="dlg-sub mb-space-md">
+    Rents a full Linux GPU VM on Vast.ai with live ping measurement from this laptop, capped egress cost, and automatic Tailscale + Sunshine setup.
+  </p>
+
+  <div class="p-space-md rounded-lg bg-surface-container flex flex-wrap items-end gap-space-sm mb-space-md" id="vast-key-box">
+    <div class="flex-1 min-w-[220px]">
+      <label class="block font-code-sm text-code-sm text-outline" for="vast-key-input">Vast.ai API key (cloud.vast.ai/manage-keys)</label>
+      <input id="vast-key-input" type="password" autocomplete="off" spellcheck="false" class="field mt-space-xs" placeholder="Paste API key">
+    </div>
+    <button class="btn btn-primary" id="vast-key-save">Save key</button>
+    <span class="font-code-sm text-code-sm text-on-surface-variant basis-full" id="vast-acct-status"></span>
+  </div>
+
+  <div class="flex flex-wrap items-end gap-space-sm mb-space-md" id="vast-filters">
+    <label class="block font-code-sm text-code-sm text-outline">Country
+      <input id="vast-country" class="field mt-space-xs w-28" placeholder="SG,IN,DE" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="block font-code-sm text-code-sm text-outline">GPU
+      <input id="vast-gpu" class="field mt-space-xs w-36" placeholder="RTX 4090" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="block font-code-sm text-code-sm text-outline">Max $/hr
+      <input id="vast-max-price" class="field mt-space-xs w-24" placeholder="0.60" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="block font-code-sm text-code-sm text-outline">Max BW $/TB
+      <input id="vast-max-bw" class="field mt-space-xs w-24" value="5" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="block font-code-sm text-code-sm text-outline">Disk GB
+      <input id="vast-disk" class="field mt-space-xs w-24" value="120" autocomplete="off" spellcheck="false">
+    </label>
+    <button class="btn" id="vast-search-btn">Search nearby VMs</button>
+  </div>
+
+  <div id="vast-busy" class="py-space-sm flex items-center gap-space-sm" hidden>
+    <span class="spinner" aria-hidden="true"></span>
+    <span class="font-body-sm text-body-sm text-on-surface-variant" id="vast-busy-text">Searching Vast.ai VM offers and measuring ping…</span>
+  </div>
+  <pre class="font-code-sm text-code-sm text-error whitespace-pre-wrap py-space-xs" id="vast-err" hidden></pre>
+  <div class="overflow-x-auto max-h-[34vh] overflow-y-auto" id="vast-table-wrap" hidden>
+    <table class="chooser" id="vast-table"></table>
+  </div>
+  <pre class="font-code-sm text-code-sm whitespace-pre-wrap text-on-surface-variant max-h-[26vh] overflow-auto mt-space-sm" id="vast-log" hidden></pre>
+
+  <menu class="dlg-actions">
+    <button class="btn" id="vast-close">Close</button>
+  </menu>
+</dialog>
+
 <div id="toasts" aria-live="polite"></div>
 
 <!-- What the controller does, shown while one is in use. -->
@@ -1003,6 +1058,7 @@ The ids are the old first-run screen's, whose steps these are. -->
 <script src="js/build.js"></script>
 <script src="js/hosts.js"></script>
 <script src="js/add-machine.js"></script>
+<script src="js/vast.js"></script>
 <script src="js/reads.js"></script>
 <script src="js/onboarding.js"></script>
 <script src="js/actions.js"></script>

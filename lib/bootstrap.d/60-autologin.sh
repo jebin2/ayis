@@ -2,7 +2,7 @@
 # Sunshine captures an existing X session, so one must come up unattended.
 # Signed in at boot: the AWS box, or a machine of yours that had no desktop until
 # this build gave it one. A machine with its own login screen keeps it.
-if aws_box || [ -n "${DESKTOP_ADDED:-}" ]; then
+if headless_box || [ -n "${DESKTOP_ADDED:-}" ]; then
 progress "configuring autologin"
 groupadd -f autologin
 usermod -aG autologin,input,video "$USER_NAME"
@@ -60,5 +60,5 @@ X-GNOME-Autostart-enabled=true
 EOF
 chown -R "$USER_NAME:$USER_NAME" "$USER_HOME/.config/autostart"
 
-if aws_box; then verify "screen blanking disabled in xorg.conf" grep -q 'BlankTime' /etc/X11/xorg.conf; fi
+if headless_box; then verify "screen blanking disabled in xorg.conf" grep -q 'BlankTime' /etc/X11/xorg.conf; fi
 fi

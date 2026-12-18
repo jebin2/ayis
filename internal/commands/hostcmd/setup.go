@@ -170,10 +170,14 @@ func (d Deps) setup(ctx context.Context, args []string, out *output.Out) error {
 	}
 
 	out.Say("starting the build on " + name)
+	target := "host"
+	if d.Store.Get(name).Field("provider") == "vast" {
+		target = "vast"
+	}
 	// Copied as a file readable by root alone - it may carry the auth key - and
 	// deleted by the build as it starts.
 	script, err := render.Bootstrap(ayis.Files, map[string]string{"TS_AUTHKEY": key, "TS_HOST": name, "HOST_TGZ_URL": "", "S3_BUCKET": "", "AYIS_APPS": "",
-		"AYIS_LOGIN": "", "AYIS_RESERVE_GB": "", "AYIS_DATA_GB": "0", "AYIS_EXTRA_APPS": "", "AYIS_STEAM_CLIENT_URL": "", "AYIS_TARGET": "host", "AYIS_USER": facts.Get("user"), "AYIS_FAMILY": fam})
+		"AYIS_LOGIN": "", "AYIS_RESERVE_GB": "", "AYIS_DATA_GB": "0", "AYIS_EXTRA_APPS": "", "AYIS_STEAM_CLIENT_URL": "", "AYIS_TARGET": target, "AYIS_USER": facts.Get("user"), "AYIS_FAMILY": fam})
 	if err != nil {
 		return died("could not assemble the build: " + err.Error())
 	}

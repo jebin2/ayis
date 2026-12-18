@@ -148,7 +148,8 @@ func (d Deps) Remove(ctx context.Context, args []string, out *output.Out) int {
 		return 1
 	}
 	name := args[0]
-	if err := d.Conn.RemoveKey(ctx, d.Store.Get(name).Field("ssh")); err == nil {
+	rec := d.Store.Get(name)
+	if err := d.Conn.RemoveKey(ctx, rec.Field("ssh")); err == nil {
 		out.Log("took ayis's key off it")
 	} else {
 		out.LogAs("warn", "could not reach it to take ayis's key off - that one line stays in its ~/.ssh/authorized_keys")
@@ -156,6 +157,11 @@ func (d Deps) Remove(ctx context.Context, args []string, out *output.Out) int {
 	if err := d.Store.Forget(name); err != nil {
 		out.Die("could not forget '" + name + "': " + err.Error())
 		return 1
+	}
+	if rec.Field("provider") == "vast" {
+		if id := rec.Field("vast_id"); id != "" {
+			out.LogAs("warn", fmt.Sprintf("'%s' was rented on Vast.ai (instance %s) and is STILL BILLING there - run: ayis vast destroy %s", name, id, id))
+		}
 	}
 	out.Log(fmt.Sprintf("forgot '%s' - nothing else on the machine was changed", name))
 	return 0

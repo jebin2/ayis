@@ -41,6 +41,7 @@ var Registry = []Setting{
 	{"GAME_NTFY_URL", "ntfy", "", "", "Phone notifications: an ntfy topic or full URL. Empty turns them off.", "phone notifications", "Notifications"},
 	{"GAME_NTFY_TOKEN", "secret", "", "ntfy", "An ntfy access token (tk_...), for a topic only you can read - on ntfy.sh with an account, or on your own server. Without one, anyone who learns a public topic's name can read your messages, costs included.", "phone notifications token", "Notifications"},
 	{"TAILSCALE_API_KEY", "secret", "", "", "Tailscale API token. Prunes old nodes and turns off key expiry. Empty goes without.", "Tailscale API token", ""},
+	{"VAST_API_KEY", "secret", "", "vast", "Vast.ai API key. Rents nearby GPU virtual machines without AWS quotas. Empty goes without.", "Vast.ai API key", ""},
 	{"EMAIL_ALERTS", "email", "", "", "Where budget alerts are sent. Comma separated for several.", "billing alerts to", "Notifications"},
 	{"GAME_RES", "text", "", "", "Moonlight resolution, e.g. 1920x1080. Empty leaves Moonlight's own setting.", "stream resolution", "The stream"},
 	{"GAME_CLIPBOARD", "choice", "on", "on,off", "Copy and paste between this computer and the game PC while you play: text copied on either side shows up on the other.", "copy and paste", "The stream"},
@@ -70,6 +71,7 @@ var (
 	wholeNumber = regexp.MustCompile(`^[0-9]+$`)
 	tskey       = regexp.MustCompile(`^tskey-[A-Za-z0-9-]+$`)
 	ntfyToken   = regexp.MustCompile(`^tk_[A-Za-z0-9]{10,64}$`)
+	vastKey     = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 	regionShape = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]$`)
 	ntfyShape   = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9_-]{1,64}$`)
 )
@@ -121,6 +123,8 @@ func Validate(key, value string) string {
 		case value == "":
 		case s.Rule == "ntfy" && !ntfyToken.MatchString(value):
 			return "does not look like an ntfy access token (tk_...)"
+		case s.Rule == "vast" && !vastKey.MatchString(value):
+			return "does not look like a Vast.ai API key"
 		case s.Rule == "" && !tskey.MatchString(value):
 			return "does not look like a Tailscale token"
 		}

@@ -12,7 +12,8 @@
     ["creds", "tailscale", "authkey"],
     ["deps", "install"],
     ["aws", "disconnect"],
-    ["limits", "extend-month"], ["limits", "extend-session"], ["limits", "unblock"], ["limits", "arm"]
+    ["limits", "extend-month"], ["limits", "extend-session"], ["limits", "unblock"], ["limits", "arm"],
+    ["vast", "key"], ["vast", "create"], ["vast", "start"], ["vast", "stop"], ["vast", "destroy"]
   ],
   "asks": [
     "aws-access-key-id", "aws-secret-access-key",

@@ -149,7 +149,9 @@ function hostCard(h, full) {
                 warn: ['pill-warn', 'needs you'], bad: ['pill-bad', 'offline'] }[st.tone];
   if (tag) top.append(el('span', `pill shrink-0 ${tag[0]}`, tag[1]));
   card.append(top);
-  const what = [s.os_name || s.os || h.os, s.gpu].filter(Boolean).join(' · ');
+  const vastMeta = h.provider === 'vast'
+    ? [h.vast_dph ? `$${Number(h.vast_dph).toFixed(2)}/hr` : null, h.vast_location].filter(Boolean).join(' · ') : '';
+  const what = [s.os_name || s.os || h.os, s.gpu || h.vast_gpu, vastMeta].filter(Boolean).join(' · ');
   card.append(el('p', 'font-body-sm text-body-sm text-on-surface-variant mt-space-md', what));
 
 
@@ -275,8 +277,13 @@ function hostDetail(h, failed) {
   left.append(t);
   if (st.sub) { const p = el('p', 'font-body-md text-body-md text-on-surface-variant', st.sub); p.dataset.f = 'sub'; left.append(p); }
   const facts = el('div', 'flex flex-col gap-0.5 font-body-sm text-body-sm text-on-surface-variant');
-  const what = [s.os_name || s.os || h.os, s.gpu].filter(Boolean).join(' · ');
+  const what = [s.os_name || s.os || h.os, s.gpu || h.vast_gpu].filter(Boolean).join(' · ');
   if (what) facts.append(el('span', '', what));
+  if (h.provider === 'vast') {
+    const meta = ['Vast.ai', h.vast_id ? `instance ${h.vast_id}` : null,
+      h.vast_dph ? `$${Number(h.vast_dph).toFixed(2)}/hr` : null, h.vast_location].filter(Boolean).join(' · ');
+    facts.append(el('span', '', meta));
+  }
   facts.append(el('span', '', `Reached over SSH as ${h.ssh}`));
   left.append(facts);
   const acts = el('div', 'flex flex-col gap-space-sm mt-auto pt-space-md');
@@ -305,8 +312,17 @@ function hostDetail(h, failed) {
   }
   const q = btn('Stream quality', 'btn', () => goSetting(settingEl('GAME_RES')), 'quality', more);
   q.disabled = !settingEl('GAME_RES');
-  const r = btn('Remove', 'btn btn-danger', () => removeHost(h.name), 'remove', more);
-  r.disabled = setting || playing;
+  if (h.provider === 'vast') {
+    const startBtn = btn('Start VM', 'btn', () => startVastHost(h.name), 'vast-start', more);
+    startBtn.disabled = setting || playing;
+    const stopBtn = btn('Stop VM', 'btn', () => stopVastHost(h.name), 'vast-stop', more);
+    stopBtn.disabled = setting || playing;
+    const destBtn = btn('Destroy VM', 'btn btn-danger', () => destroyVastHost(h.name), 'vast-destroy', more);
+    destBtn.disabled = setting || playing;
+  } else {
+    const r = btn('Remove', 'btn btn-danger', () => removeHost(h.name), 'remove', more);
+    r.disabled = setting || playing;
+  }
   acts.append(more);
   left.append(acts);
 
@@ -439,7 +455,8 @@ function paintHome() {
   if (known && !any && view === 'build') goView('dashboard');
   if (view === 'build') paintMachineTab();
 }
-for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => openAdd(b.dataset.add);
+for (const b of document.querySelectorAll('[data-add]'))
+  b.onclick = () => (b.dataset.add === 'vast' ? openVastDialog() : openAdd(b.dataset.add));
 
 
 // Setting one up again, from its card: the add dialog's own flow, with the

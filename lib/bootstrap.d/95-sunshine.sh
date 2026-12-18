@@ -60,7 +60,7 @@ fi
 
 # The AWS box's display: its resolution script and the settings its headless X
 # needs. A machine of yours keeps its own.
-if aws_box; then
+if headless_box; then
 # Match the desktop to whatever screen the client is streaming from. This is
 # what lets one desktop serve a phone, a tablet and a laptop.
 cat > /usr/local/bin/set-resolution.sh <<'EOF'
@@ -209,7 +209,7 @@ install -d -o "$USER_NAME" -g "$USER_NAME" "$WANTS"
 ln -sf "$UNIT" "$WANTS/$(basename "$UNIT")"
 chown -h "$USER_NAME:$USER_NAME" "$WANTS/$(basename "$UNIT")"
 
-if aws_box; then
+if headless_box; then
 # Sunshine probes every encoder once at startup and gives up permanently if it
 # finds no display: "Fatal: Unable to find display or encoder during startup".
 # Its user service starts alongside the graphical session, so on a cold boot it
@@ -231,10 +231,15 @@ fi
 chown -R "$USER_NAME:$USER_NAME" "$USER_HOME/.config/systemd"
 
 verify "sunshine binary installed" sunshine_native
-if aws_box; then verify "sunshine waits for X before starting" test -f "$DROPIN/wait-for-x.conf"; fi
+if headless_box; then verify "sunshine waits for X before starting" test -f "$DROPIN/wait-for-x.conf"; fi
 # A machine of yours does not reboot into it: started now, as you, so the laptop
-# can make the login and pair straight after.
+# can make the login and pair straight after. On a headless Vast.ai VM, start
+# lightdm first so Xorg is up on :0 before Sunshine probes the display.
 if ! aws_box; then
+  if [ "$AYIS_TARGET" = vast ]; then
+    systemctl restart lightdm 2>/dev/null || true
+    for _ in $(seq 1 15); do DISPLAY=:0 xset q >/dev/null 2>&1 && break; sleep 1; done
+  fi
   sudo -u "$USER_NAME" XDG_RUNTIME_DIR="/run/user/$USER_UID" systemctl --user daemon-reload 2>/dev/null || true
   sudo -u "$USER_NAME" XDG_RUNTIME_DIR="/run/user/$USER_UID" systemctl --user restart "$(basename "$UNIT")" 2>/dev/null || true
 fi

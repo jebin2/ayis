@@ -6,7 +6,7 @@
 # itself ends up root-owned and the user cannot write their own config into it.
 # On the AWS box only: a machine of yours is not combed through - every folder
 # this build makes there is handed to you as it is made.
-aws_box && { chown -R "$USER_NAME:$USER_NAME" "$USER_HOME/.config" "$USER_HOME/.local" 2>/dev/null || true; }
+headless_box && { chown -R "$USER_NAME:$USER_NAME" "$USER_HOME/.config" "$USER_HOME/.local" 2>/dev/null || true; }
 
 progress "finishing up"
 if aws_box; then

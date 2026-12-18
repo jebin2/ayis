@@ -37,6 +37,7 @@ var accountKeys = map[string]bool{
 var localKeys = map[string]bool{
 	"GAME_REGION":       true, // where the account settings are kept: read first
 	"TAILSCALE_API_KEY": true, // a secret: stays on this computer
+	"VAST_API_KEY":      true, // a secret: stays on this computer
 	"GAME_RES":          true,
 	"GAME_CLIPBOARD":    true,
 	"GAME_FPS":          true,

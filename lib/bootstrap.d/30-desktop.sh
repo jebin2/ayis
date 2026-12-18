@@ -1,6 +1,6 @@
 # A machine of yours keeps the desktop it has; one with none gets the AWS box's.
 DESKTOP_ADDED=""
-if aws_box || ! has_display_manager; then
+if headless_box || ! has_display_manager; then
   case $FAMILY in
     ubuntu|debian)
       progress "installing desktop (several minutes)"

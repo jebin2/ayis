@@ -30,6 +30,7 @@ import (
 	"github.com/jebin2/ayis/internal/commands/snapshot"
 	"github.com/jebin2/ayis/internal/commands/status"
 	"github.com/jebin2/ayis/internal/commands/sweep"
+	"github.com/jebin2/ayis/internal/commands/vastcmd"
 	"github.com/jebin2/ayis/internal/commands/watchdog"
 	"github.com/jebin2/ayis/internal/commands/watcher"
 	"github.com/jebin2/ayis/internal/config"
@@ -236,6 +237,14 @@ func cmdHost(cl *call) int {
 	return hostcmd.Run(cl.ctx, hostcmd.New(cl.get, cl.env(), cl.out), cl.args, cl.json, cl.out)
 }
 
+func cmdVast(cl *call) int {
+	env := cl.env()
+	setup := func(ctx context.Context, name string) int {
+		return hostcmd.Run(ctx, hostcmd.New(cl.get, env, cl.out), []string{"setup", name}, false, cl.out)
+	}
+	return vastcmd.Run(cl.ctx, vastcmd.New(cl.get, env, cl.out, setup), cl.args, cl.json, cl.out)
+}
+
 func cmdLibrary(cl *call) int {
 	if sub := firstArg(cl.args, "status"); onBoxLibrary(sub, cl.args) {
 		d, _, err := boxcmd.New(cl.ctx, cl.get, cl.env(), cl.out)
@@ -386,6 +395,7 @@ var handlers = map[string]func(*call) int{
 	"clip":     cmdClip,
 	"pair":     cmdPair,
 	"host":     cmdHost,
+	"vast":     cmdVast,
 	"library":  cmdLibrary,
 	"regions":  cmdRegions,
 	"limits":   cmdLimits,

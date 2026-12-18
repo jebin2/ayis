@@ -5,7 +5,7 @@ import "errors"
 // Secrets are the settings kept out of .env when the OS has a store for them.
 // The AWS key is not among them: it lives in ~/.aws, which the AWS CLI owns.
 var Secrets = map[string]bool{
-	"TAILSCALE_API_KEY": true, "TAILSCALE_AUTH_KEY": true, "SUNSHINE_PASS": true, "GAME_NTFY_TOKEN": true,
+	"TAILSCALE_API_KEY": true, "TAILSCALE_AUTH_KEY": true, "SUNSHINE_PASS": true, "GAME_NTFY_TOKEN": true, "VAST_API_KEY": true,
 }
 
 // InVault is what .env holds for a secret kept in the OS store.

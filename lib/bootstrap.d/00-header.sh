@@ -78,6 +78,8 @@ USER_UID=$(id -u "$USER_NAME" 2>/dev/null || echo 1000)
 
 # The AWS box's own steps, never a machine of yours.
 aws_box() { [ "$AYIS_TARGET" = aws ]; }
+# Any headless rented GPU VM (AWS or Vast.ai): needs virtual Xorg, autologin and X11 Sunshine config.
+headless_box() { [ "$AYIS_TARGET" = aws ] || [ "$AYIS_TARGET" = vast ]; }
 # One way to install a package, whatever the distribution.
 pkg() {
   case $FAMILY in
@@ -101,7 +103,7 @@ has_display_manager() { systemctl is-enabled display-manager >/dev/null 2>&1; }
 # tell a build that stopped from one still running (lib/common.sh).
 # On a machine of yours this script came over ssh and may carry the tailnet auth
 # key: gone from the disk as soon as it starts (bash keeps it open to read).
-if [ "$AYIS_TARGET" = host ]; then rm -f "$0"; fi
+if [ "$AYIS_TARGET" = host ] || [ "$AYIS_TARGET" = vast ]; then rm -f "$0"; fi
 # Run again on a machine of yours, the last run's ready marker would read as this
 # one finished before it began.
 rm -f /var/lib/ayis-bootstrap.rc /var/lib/ayis-ready

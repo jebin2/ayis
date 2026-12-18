@@ -203,5 +203,13 @@ func said(cmd string, args []string) []string {
 			out[i+2] = "[redacted]"
 		}
 	}
+	if canonical(cmd) == "vast" && len(out) >= 2 && out[0] == "key" {
+		for i := 1; i < len(out); i++ {
+			if !strings.HasPrefix(out[i], "-") {
+				out[i] = "[redacted]"
+				break
+			}
+		}
+	}
 	return out
 }
