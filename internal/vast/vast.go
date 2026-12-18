@@ -95,9 +95,6 @@ func (c Client) do(ctx context.Context, method, path string, payload any) (int, 
 }
 
 func apiErr(code int, body []byte) error {
-	if code == http.StatusUnauthorized || code == http.StatusForbidden {
-		return fmt.Errorf("%w (HTTP %d)", ErrUnauthorized, code)
-	}
 	var m struct {
 		Msg   string `json:"msg"`
 		Error string `json:"error"`
@@ -115,6 +112,10 @@ func apiErr(code int, body []byte) error {
 	}
 	if len(detail) > 240 {
 		detail = detail[:240]
+	}
+	if code == http.StatusUnauthorized || code == http.StatusForbidden ||
+		(code == http.StatusNotFound && strings.Contains(strings.ToLower(detail), "invalid user key")) {
+		return fmt.Errorf("%w (HTTP %d)", ErrUnauthorized, code)
 	}
 	if detail == "" {
 		return fmt.Errorf("vast.ai returned HTTP %d", code)
@@ -269,6 +270,8 @@ func (c Client) Search(ctx context.Context, f Filter) ([]Offer, error) {
 		"rented":       map[string]any{"eq": false},
 		"external":     map[string]any{"eq": false},
 		"num_gpus":     map[string]any{"eq": 1},
+		"gpu_arch":     map[string]any{"eq": "nvidia"},
+		"cpu_arch":     map[string]any{"eq": "amd64"},
 		"type":         "on-demand",
 		"reliability2": map[string]any{"gte": DefaultMinReliability},
 		"order":        [][]string{{"dph_total", "asc"}},
@@ -317,28 +320,34 @@ func (c Client) Search(ctx context.Context, f Filter) ([]Offer, error) {
 	}
 	var resp struct {
 		Offers []struct {
-			ID           int     `json:"id"`
-			MachineID    int     `json:"machine_id"`
-			GPUName      string  `json:"gpu_name"`
-			NumGPUs      int     `json:"num_gpus"`
-			GPURam       float64 `json:"gpu_ram"`
-			CPUCoresEff  float64 `json:"cpu_cores_effective"`
-			CPURam       float64 `json:"cpu_ram"`
-			DiskSpace    float64 `json:"disk_space"`
-			DPHTotal     float64 `json:"dph_total"`
-			StorageCost  float64 `json:"storage_cost"`
-			InetUp       float64 `json:"inet_up"`
-			InetDown     float64 `json:"inet_down"`
-			BWUpCostTB   float64 `json:"internet_up_cost_per_tb"`
-			BWDownCostTB float64 `json:"internet_down_cost_per_tb"`
-			DirectPorts  int     `json:"direct_port_count"`
-			Reliability2 float64 `json:"reliability2"`
-			Reliability  float64 `json:"reliability"`
-			Geolocation  string  `json:"geolocation"`
-			CountryCode  string  `json:"country_code"`
-			PublicIPAddr string  `json:"public_ipaddr"`
-			VMsEnabled   bool    `json:"vms_enabled"`
-			Verified     bool    `json:"verified"`
+			ID             int     `json:"id"`
+			MachineID      int     `json:"machine_id"`
+			GPUName        string  `json:"gpu_name"`
+			GPUArch        string  `json:"gpu_arch"`
+			CPUArch        string  `json:"cpu_arch"`
+			NumGPUs        int     `json:"num_gpus"`
+			GPURam         float64 `json:"gpu_ram"`
+			CPUCoresEff    float64 `json:"cpu_cores_effective"`
+			CPURam         float64 `json:"cpu_ram"`
+			DiskSpace      float64 `json:"disk_space"`
+			DPHTotal       float64 `json:"dph_total"`
+			StorageCost    float64 `json:"storage_cost"`
+			InetUp         float64 `json:"inet_up"`
+			InetDown       float64 `json:"inet_down"`
+			InetUpCost     float64 `json:"inet_up_cost"`
+			InetDownCost   float64 `json:"inet_down_cost"`
+			BWUpCostTB     float64 `json:"internet_up_cost_per_tb"`
+			BWDownCostTB   float64 `json:"internet_down_cost_per_tb"`
+			DirectPorts    int     `json:"direct_port_count"`
+			Reliability2   float64 `json:"reliability2"`
+			Reliability    float64 `json:"reliability"`
+			Geolocation    string  `json:"geolocation"`
+			CountryCode    string  `json:"country_code"`
+			PublicIPAddr   string  `json:"public_ipaddr"`
+			VMsEnabled     bool    `json:"vms_enabled"`
+			IsVMDeverified bool    `json:"is_vm_deverified"`
+			Verified       bool    `json:"verified"`
+			Verification   string  `json:"verification"`
 		} `json:"offers"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil {
@@ -353,10 +362,24 @@ func (c Client) Search(ctx context.Context, f Filter) ([]Offer, error) {
 
 	var out []Offer
 	for _, r := range resp.Offers {
-		if !f.AllowDocker && !r.VMsEnabled {
+		if !f.AllowDocker && (!r.VMsEnabled || r.IsVMDeverified) {
 			continue
 		}
-		if maxBW > 0 && (r.BWUpCostTB > maxBW || r.BWDownCostTB > maxBW) {
+		if r.GPUArch != "" && !strings.EqualFold(r.GPUArch, "nvidia") {
+			continue
+		}
+		if r.CPUArch != "" && !strings.EqualFold(r.CPUArch, "amd64") {
+			continue
+		}
+		bwUp := r.BWUpCostTB
+		if bwUp == 0 && r.InetUpCost > 0 {
+			bwUp = r.InetUpCost * 1024
+		}
+		bwDown := r.BWDownCostTB
+		if bwDown == 0 && r.InetDownCost > 0 {
+			bwDown = r.InetDownCost * 1024
+		}
+		if maxBW > 0 && (bwUp > maxBW || bwDown > maxBW) {
 			continue
 		}
 		if gpuNeedle != "" {
@@ -372,6 +395,7 @@ func (c Client) Search(ctx context.Context, f Filter) ([]Offer, error) {
 		if rel == 0 {
 			rel = r.Reliability
 		}
+		verified := r.Verified || strings.EqualFold(r.Verification, "verified")
 		out = append(out, Offer{
 			ID:           r.ID,
 			MachineID:    r.MachineID,
@@ -385,24 +409,20 @@ func (c Client) Search(ctx context.Context, f Filter) ([]Offer, error) {
 			StorageCost:  r.StorageCost,
 			InetUpMbps:   r.InetUp,
 			InetDownMbps: r.InetDown,
-			BWUpCostTB:   r.BWUpCostTB,
-			BWDownCostTB: r.BWDownCostTB,
+			BWUpCostTB:   bwUp,
+			BWDownCostTB: bwDown,
 			DirectPorts:  r.DirectPorts,
 			Reliability:  rel,
 			Geolocation:  r.Geolocation,
 			CountryCode:  r.CountryCode,
 			PublicIP:     r.PublicIPAddr,
 			VMsEnabled:   r.VMsEnabled,
-			Verified:     r.Verified,
+			Verified:     verified,
 		})
 	}
 	SortOffers(out)
-	limit := f.Limit
-	if limit <= 0 {
-		limit = 25
-	}
-	if len(out) > limit {
-		out = out[:limit]
+	if f.Limit > 0 && len(out) > f.Limit {
+		out = out[:f.Limit]
 	}
 	return out, nil
 }
@@ -437,7 +457,12 @@ func matchesCountry(geo, code string, want []string) bool {
 		if wl == "" {
 			continue
 		}
-		if cl == wl || geoCC == wl || strings.Contains(gl, wl) {
+		if cl == wl || geoCC == wl {
+			return true
+		}
+		// Only substring-match full country/city names (>2 chars); 2-letter
+		// codes like "in" or "ae" otherwise false-match "China", "Spain", "Israel".
+		if len(wl) > 2 && strings.Contains(gl, wl) {
 			return true
 		}
 	}

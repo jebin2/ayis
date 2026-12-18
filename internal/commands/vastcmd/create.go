@@ -121,6 +121,7 @@ func (d Deps) Create(ctx context.Context, args []string, out *output.Out) int {
 			return 1
 		}
 		out.Say("searching for the best nearby Vast.ai GPU VM")
+		f.Limit = 0
 		offers, err := c.Search(ctx, f)
 		if err != nil {
 			out.Die("Vast.ai search failed: " + err.Error())
@@ -131,7 +132,7 @@ func (d Deps) Create(ctx context.Context, args []string, out *output.Out) int {
 			return 1
 		}
 		if probe && d.Probe != nil {
-			vast.ProbeOffers(ctx, offers, d.Probe, 20)
+			vast.ProbeOffers(ctx, offers, d.Probe, 24)
 		}
 		picked = &offers[0]
 		offerID = picked.ID

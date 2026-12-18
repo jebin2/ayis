@@ -290,6 +290,13 @@ func (d Deps) Search(ctx context.Context, args []string, asJSON bool, out *outpu
 		out.Die(err.Error())
 		return 1
 	}
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	// Fetch the full candidate pool first so live latency probing can discover
+	// nearby hosts before trimming to --limit.
+	f.Limit = 0
 	offers, err := d.client().Search(ctx, f)
 	if err != nil {
 		if asJSON {
@@ -301,9 +308,12 @@ func (d Deps) Search(ctx context.Context, args []string, asJSON bool, out *outpu
 	}
 	if probe && len(offers) > 0 && d.Probe != nil {
 		if !asJSON {
-			out.Log(fmt.Sprintf("measuring live latency to %d nearby Vast.ai VM offers...", min(len(offers), 20)))
+			out.Log(fmt.Sprintf("measuring live latency across %d Vast.ai VM offers...", min(len(offers), 24)))
 		}
-		vast.ProbeOffers(ctx, offers, d.Probe, 20)
+		vast.ProbeOffers(ctx, offers, d.Probe, 24)
+	}
+	if len(offers) > limit {
+		offers = offers[:limit]
 	}
 	if asJSON {
 		writeJSON(out, SearchDoc{Offers: offers, Probed: probe})

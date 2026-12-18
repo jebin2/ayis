@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -27,20 +28,9 @@ func ProbeOffers(ctx context.Context, offers []Offer, probe ProbeFunc, maxHosts 
 		return
 	}
 	if maxHosts <= 0 {
-		maxHosts = 20
+		maxHosts = 24
 	}
-	seen := map[string]bool{}
-	var ips []string
-	for _, o := range offers {
-		if o.PublicIP == "" || seen[o.PublicIP] {
-			continue
-		}
-		seen[o.PublicIP] = true
-		ips = append(ips, o.PublicIP)
-		if len(ips) >= maxHosts {
-			break
-		}
-	}
+	ips := selectProbeIPs(offers, maxHosts)
 	results := map[string]int{}
 	var mu sync.Mutex
 	sem := make(chan struct{}, 8)
@@ -70,6 +60,33 @@ func ProbeOffers(ctx context.Context, offers []Offer, probe ProbeFunc, maxHosts 
 		}
 	}
 	SortOffers(offers)
+}
+
+// selectProbeIPs picks up to maxHosts unique IPs, preferring one host per
+// distinct country/region first so a worldwide search discovers nearby low-ping
+// hosts instead of spending every probe on one cheap region.
+func selectProbeIPs(offers []Offer, maxHosts int) []string {
+	seenIP := map[string]bool{}
+	seenLoc := map[string]bool{}
+	var first, rest []string
+	for _, o := range offers {
+		if o.PublicIP == "" || seenIP[o.PublicIP] {
+			continue
+		}
+		seenIP[o.PublicIP] = true
+		loc := strings.ToLower(strings.TrimSpace(o.Geolocation))
+		if loc != "" && !seenLoc[loc] {
+			seenLoc[loc] = true
+			first = append(first, o.PublicIP)
+		} else {
+			rest = append(rest, o.PublicIP)
+		}
+	}
+	first = append(first, rest...)
+	if len(first) > maxHosts {
+		first = first[:maxHosts]
+	}
+	return first
 }
 
 var pingTimeRe = regexp.MustCompile(`time[=<]([0-9]+(?:\.[0-9]+)?)\s*ms`)
